@@ -3,6 +3,12 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [1.4.1] - 2026-12-05
+
+### Added
+- **MCP 工具行為標註 (`annotations`)**：於 `bin/cua_window_glow_proxy.py` 為全部 4 個虛擬 MCP 工具（`open_chrome_tabs_picker`、`refresh_chrome_tabs_app`、`poll_chrome_tabs_app`、`set_chrome_tabs_prefs_app`）補齊完整四項標準布林標註（`readOnlyHint`、`destructiveHint`、`idempotentHint`、`openWorldHint`），完全對應各工具之真實行為（不更動既有 Favicon 抓取與冷啟動邏輯）。
+- **隔離自動化測試與 Windows CI (`tests/test_cua_window_glow_proxy.py`、`.github/workflows/test.yml`)**：新增同時相容 `pytest` 與內建 `unittest` 的測試套件（全程使用暫存目錄與 Mock 隔離，不觸碰真實 Chrome 或使用者設定檔），並配置 `windows-latest` GitHub Actions CI。
+
 ## [1.4.0] - 2026-11-26
 
 ### Added

@@ -1,0 +1,295 @@
+# -*- coding: utf-8 -*-
+# 檔案用途：cua_window_glow_proxy.py 的隔離自動化測試套件（相容 pytest 與 Python 內建 unittest）
+# 說明：所有測試皆透過獨立暫存目錄與 Mock 隔離執行，絕不讀寫真實本機 Chrome、ui_prefs.json 或 ~/.gemini/config/rules/。
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+
+PLUGIN_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+PROXY_PATH = os.path.join(PLUGIN_ROOT, "bin", "cua_window_glow_proxy.py")
+
+
+def _load_proxy_module():
+    spec = importlib.util.spec_from_file_location("cua_window_glow_proxy", PROXY_PATH)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+proxy_mod = _load_proxy_module()
+
+
+class IsolatedProxyTestCase(unittest.TestCase):
+    """建立完全隔離的 CuaMcpGlowProxy 測試基底類別（使用暫存目錄，不觸碰真實本機設定或 Chrome）。"""
+
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self._env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "LOCALAPPDATA": self._tmpdir.name,
+                "CUA_AUTO_UPDATE": "false",
+            },
+            clear=False,
+        )
+        self._env_patch.start()
+
+        # 避免測試啟動背景 Win32 視窗執行緒
+        self._overlay_patch = mock.patch.object(proxy_mod, "WindowGlowOverlay")
+        self._overlay_patch.start()
+
+        self.proxy = proxy_mod.CuaMcpGlowProxy("cua-driver.exe", ["mcp"])
+        self.proxy._rules_dir = os.path.join(self._tmpdir.name, "rules")
+        self.proxy._prefs_path = os.path.join(self._tmpdir.name, "antigravity-computer-use", "ui_prefs.json")
+        self.proxy._bindings_cache_path = os.path.join(
+            self._tmpdir.name, "antigravity-computer-use", "tab_bindings_cache.json"
+        )
+        self.sent_messages: list[dict] = []
+        self.proxy._send_to_client = lambda obj: self.sent_messages.append(obj)
+
+    def tearDown(self) -> None:
+        self._overlay_patch.stop()
+        self._env_patch.stop()
+        self._tmpdir.cleanup()
+
+
+class TestMcpToolAnnotationsAndResources(IsolatedProxyTestCase):
+    """驗證所有虛擬 MCP 工具的行為標註 (ToolAnnotations)、Schema 與 UI 資源格式。"""
+
+    def test_all_virtual_tools_declare_complete_annotations(self) -> None:
+        descriptors = self.proxy._virtual_tools_descriptors()
+        by_name = {d["name"]: d for d in descriptors}
+
+        expected_annotations = {
+            "open_chrome_tabs_picker": {
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": True,
+            },
+            "refresh_chrome_tabs_app": {
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": True,
+            },
+            "poll_chrome_tabs_app": {
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": True,
+            },
+            "set_chrome_tabs_prefs_app": {
+                "readOnlyHint": False,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": False,
+            },
+        }
+
+        self.assertEqual(set(by_name.keys()), set(expected_annotations.keys()))
+
+        for name, expected in expected_annotations.items():
+            tool = by_name[name]
+            self.assertIn("annotations", tool, f"Missing annotations on {name}")
+            self.assertEqual(tool["annotations"], expected, f"Unexpected annotations on {name}")
+            for hint_key, hint_val in tool["annotations"].items():
+                self.assertIsInstance(hint_val, bool, f"{name}.annotations.{hint_key} must be bool")
+            self.assertEqual(tool["inputSchema"]["type"], "object")
+            self.assertIs(tool["inputSchema"]["additionalProperties"], False)
+
+    def test_resources_list_and_read_contract(self) -> None:
+        self.proxy._handle_resources_list(req_id=10)
+        self.assertEqual(len(self.sent_messages), 1)
+        msg = self.sent_messages.pop()
+        self.assertEqual(msg["jsonrpc"], "2.0")
+        self.assertEqual(msg["id"], 10)
+        resources = msg["result"]["resources"]
+        self.assertEqual(len(resources), 1)
+        res = resources[0]
+        self.assertEqual(res["uri"], proxy_mod.CHROME_TABS_UI_URI)
+        self.assertEqual(res["mimeType"], "text/html;profile=mcp-app")
+        self.assertIs(res["_meta"]["ui"]["prefersBorder"], False)
+
+        self.proxy._handle_resources_read(req_id=11, uri=proxy_mod.CHROME_TABS_UI_URI)
+        self.assertEqual(len(self.sent_messages), 1)
+        read_msg = self.sent_messages.pop()
+        contents = read_msg["result"]["contents"]
+        self.assertEqual(len(contents), 1)
+        self.assertEqual(contents[0]["mimeType"], "text/html;profile=mcp-app")
+        self.assertIn("<!DOCTYPE html>", contents[0]["text"])
+
+
+class TestVirtualToolHandlers(IsolatedProxyTestCase):
+    """測試 4 個虛擬 MCP 工具的呼叫行為、回傳結構與設定隔離持久化。"""
+
+    def _sample_payload(self) -> dict:
+        return {
+            "tabs": [
+                {
+                    "stable_id": "stab-1",
+                    "tab_id": "tab-101",
+                    "target_id": "bt-101",
+                    "pid": 1234,
+                    "window_id": 5555,
+                    "window_index": 1,
+                    "title": "GitHub",
+                    "url": "https://github.com/novoicefire/antigravity-computer-use",
+                    "viewing": True,
+                    "window_active": True,
+                    "active": True,
+                    "rule_name": "chrome-tab-1-github",
+                }
+            ],
+            "window_count": 1,
+            "synced_rules_count": 2,
+            "updated_at": "12:00:00",
+            "error": "",
+        }
+
+    def test_open_chrome_tabs_picker_response_shape(self) -> None:
+        with mock.patch.object(self.proxy, "_sync_all_chrome_tabs", return_value=self._sample_payload()) as m_sync:
+            self.proxy._handle_virtual_tool_call(req_id=1, tool_name="open_chrome_tabs_picker", args={})
+
+        m_sync.assert_called_once_with(include_favicons=True)
+        self.assertEqual(len(self.sent_messages), 1)
+        res = self.sent_messages[0]["result"]
+        self.assertIn("content", res)
+        self.assertEqual(res["content"][0]["type"], "text")
+        self.assertIn("[目前瀏覽中]", res["content"][0]["text"])
+        sc = res["structuredContent"]
+        self.assertEqual(len(sc["tabs"]), 1)
+        self.assertEqual(sc["prefs"], {"live_refresh": True})
+
+    def test_refresh_chrome_tabs_app_response_shape(self) -> None:
+        with mock.patch.object(self.proxy, "_sync_all_chrome_tabs", return_value=self._sample_payload()) as m_sync:
+            self.proxy._handle_virtual_tool_call(req_id=2, tool_name="refresh_chrome_tabs_app", args={})
+
+        m_sync.assert_called_once_with(include_favicons=True)
+        self.assertEqual(len(self.sent_messages), 1)
+        sc = self.sent_messages[0]["result"]["structuredContent"]
+        self.assertEqual(sc["window_count"], 1)
+        self.assertEqual(sc["tabs"][0]["tab_id"], "tab-101")
+
+    def test_poll_chrome_tabs_app_cold_start_fetches_favicons(self) -> None:
+        self.proxy._cached_tabs_payload = None
+        with mock.patch.object(self.proxy, "_sync_all_chrome_tabs", return_value=self._sample_payload()) as m_sync:
+            self.proxy._handle_virtual_tool_call(req_id=30, tool_name="poll_chrome_tabs_app", args={})
+
+        m_sync.assert_called_once_with(include_favicons=True)
+        self.assertEqual(len(self.sent_messages), 1)
+        sc = self.sent_messages[0]["result"]["structuredContent"]
+        self.assertEqual(len(sc["tabs"]), 1)
+        self.assertEqual(sc["prefs"], {"live_refresh": True})
+
+    def test_poll_chrome_tabs_app_warm_cache_fast_path(self) -> None:
+        self.proxy._cached_tabs_payload = self._sample_payload()
+        self.proxy._last_full_sync_mono = time.monotonic()
+
+        with mock.patch.object(
+            self.proxy, "_apply_live_viewing_markers", return_value=(False, False)
+        ) as m_view, mock.patch.object(
+            self.proxy, "_trigger_async_full_sync"
+        ) as m_async:
+            self.proxy._handle_virtual_tool_call(req_id=3, tool_name="poll_chrome_tabs_app", args={})
+
+        m_view.assert_called_once()
+        m_async.assert_not_called()
+        self.assertEqual(len(self.sent_messages), 1)
+        sc = self.sent_messages[0]["result"]["structuredContent"]
+        self.assertEqual(len(sc["tabs"]), 1)
+        self.assertEqual(sc["prefs"], {"live_refresh": True})
+
+    def test_set_chrome_tabs_prefs_app_persists_to_isolated_temp_file(self) -> None:
+        self.proxy._handle_virtual_tool_call(
+            req_id=4,
+            tool_name="set_chrome_tabs_prefs_app",
+            args={"live_refresh": False},
+        )
+        self.assertEqual(len(self.sent_messages), 1)
+        sc = self.sent_messages[0]["result"]["structuredContent"]
+        self.assertEqual(sc["prefs"], {"live_refresh": False})
+        self.assertTrue(os.path.isfile(self.proxy._prefs_path))
+        with open(self.proxy._prefs_path, "r", encoding="utf-8") as f:
+            disk_data = json.load(f)
+        self.assertEqual(disk_data, {"live_refresh": False})
+        self.assertEqual(self.proxy._load_ui_prefs(), {"live_refresh": False})
+
+
+class TestCoreProxyLogic(IsolatedProxyTestCase):
+    """核心純邏輯回歸測試（標題匹配、stable_id 跨刷新保留、過期 ID 自動映射、色盤與自動更新防呆）。"""
+
+    def test_browser_title_normalization_and_matching(self) -> None:
+        self.assertEqual(
+            proxy_mod.titles_match_browser_tab(
+                "(94) Demo Video - YouTube - Google Chrome - Profile 1",
+                "(94) Demo Video - YouTube",
+            ),
+            100,
+        )
+        self.assertGreaterEqual(
+            proxy_mod.titles_match_browser_tab(
+                "Google Gemini - 個人資料 1 - Google Chrome",
+                "Google Gemini",
+            ),
+            85,
+        )
+        self.assertEqual(
+            proxy_mod.titles_match_browser_tab(
+                "Facebook - 高記憶體用量 - 1.5 GB - Google Chrome",
+                "Facebook - 高記憶體用量 - 1.5 GB",
+            ),
+            100,
+        )
+        self.assertEqual(
+            proxy_mod.titles_match_browser_tab("GitHub - Google Chrome", "YouTube"),
+            0,
+        )
+
+    def test_stable_id_preserved_and_stale_ids_remapped(self) -> None:
+        gen1 = [
+            {"tab_id": "tab-A1", "target_id": "bt-1", "window_id": 100, "title": "Google", "url": "https://www.google.com/"},
+            {"tab_id": "tab-B1", "target_id": "bt-1", "window_id": 100, "title": "Inbox (10)", "url": "https://mail.google.com/"},
+        ]
+        self.proxy._assign_stable_ids_for_window(100, gen1)
+        self.assertEqual([t["stable_id"] for t in gen1], ["stab-1", "stab-2"])
+
+        # 模擬刷新：新 UUID、順序互換、未讀數變動
+        gen2 = [
+            {"tab_id": "tab-B2", "target_id": "bt-2", "window_id": 100, "title": "Inbox (11)", "url": "https://mail.google.com/"},
+            {"tab_id": "tab-A2", "target_id": "bt-2", "window_id": 100, "title": "Google", "url": "https://www.google.com/"},
+        ]
+        self.proxy._assign_stable_ids_for_window(100, gen2)
+        self.assertEqual([t["stable_id"] for t in gen2], ["stab-2", "stab-1"])
+
+        args = {"session": "agy-cursor", "target_id": "bt-1", "tab_id": "tab-B1"}
+        changed = self.proxy._remap_stale_browser_ids_in_args(args)
+        self.assertTrue(changed)
+        self.assertEqual(args["target_id"], "bt-2")
+        self.assertEqual(args["tab_id"], "tab-B2")
+
+    def test_cursor_color_resolution(self) -> None:
+        with mock.patch.dict(os.environ, {"CUA_GLOW_COLOR": "auto"}, clear=False):
+            self.assertEqual(proxy_mod.resolve_cua_cursor_color("agy-cursor"), (0x4C, 0xCC, 0xE0))
+            self.assertEqual(proxy_mod.resolve_cua_cursor_color("default"), (0x5E, 0xC0, 0xE8))
+        with mock.patch.dict(os.environ, {"CUA_GLOW_COLOR": "#A855F7"}, clear=False):
+            self.assertEqual(proxy_mod.resolve_cua_cursor_color("agy-cursor"), (0xA8, 0x55, 0xF7))
+
+    def test_auto_update_guardrails_in_isolated_dir(self) -> None:
+        with mock.patch.dict(os.environ, {"CUA_AUTO_UPDATE": "false"}, clear=False):
+            self.assertEqual(proxy_mod.run_safe_auto_update(self._tmpdir.name, force=True)["status"], "disabled")
+        with mock.patch.dict(os.environ, {"CUA_AUTO_UPDATE": "true"}, clear=False):
+            self.assertEqual(proxy_mod.run_safe_auto_update(self._tmpdir.name, force=True)["status"], "not_git")
+
+
+if __name__ == "__main__":
+    unittest.main()

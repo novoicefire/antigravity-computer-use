@@ -113,6 +113,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\doctor.ps1"
 ```
 
+### 執行自動化測試（免安裝外部套件，亦相容 `pytest`）
+```powershell
+py -3 -m unittest discover -s "$env:USERPROFILE\.gemini\config\plugins\computer-use\tests" -v
+```
+
 ---
 
 ## 客製化設定 (`mcp_config.json`)

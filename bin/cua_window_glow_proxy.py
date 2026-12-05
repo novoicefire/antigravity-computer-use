@@ -2100,6 +2100,12 @@ class CuaMcpGlowProxy:
                     "properties": {},
                     "additionalProperties": False,
                 },
+                "annotations": {
+                    "readOnlyHint": True,
+                    "destructiveHint": False,
+                    "idempotentHint": True,
+                    "openWorldHint": True,
+                },
                 "_meta": {
                     "ui": {
                         "resourceUri": CHROME_TABS_UI_URI,
@@ -2121,6 +2127,12 @@ class CuaMcpGlowProxy:
                     "properties": {},
                     "additionalProperties": False,
                 },
+                "annotations": {
+                    "readOnlyHint": True,
+                    "destructiveHint": False,
+                    "idempotentHint": True,
+                    "openWorldHint": True,
+                },
                 "_meta": {
                     "ui": {
                         "visibility": ["app"],
@@ -2135,6 +2147,12 @@ class CuaMcpGlowProxy:
                     "type": "object",
                     "properties": {},
                     "additionalProperties": False,
+                },
+                "annotations": {
+                    "readOnlyHint": True,
+                    "destructiveHint": False,
+                    "idempotentHint": True,
+                    "openWorldHint": True,
                 },
                 "_meta": {
                     "ui": {
@@ -2152,6 +2170,12 @@ class CuaMcpGlowProxy:
                         "live_refresh": {"type": "boolean"},
                     },
                     "additionalProperties": False,
+                },
+                "annotations": {
+                    "readOnlyHint": False,
+                    "destructiveHint": False,
+                    "idempotentHint": True,
+                    "openWorldHint": False,
                 },
                 "_meta": {
                     "ui": {
