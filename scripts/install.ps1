@@ -131,6 +131,7 @@ if ($cuaBin) {
 
 # Step 5: Clone or update the plugin directly into Antigravity's plugin folder
 Write-Step "5/5 Installing plugin into $PluginDir..."
+$isFirstInstall = -not (Test-Path -LiteralPath (Join-Path $PluginDir "plugin.json") -PathType Leaf)
 $pluginsRoot = Split-Path -Parent $PluginDir
 if (-not (Test-Path $pluginsRoot)) {
     New-Item -ItemType Directory -Path $pluginsRoot -Force | Out-Null
@@ -187,5 +188,10 @@ Write-Host "  1. Fully quit Antigravity, reopen it from the debug-enabled shortc
 Write-Host "  2. Open Computer Use -> Environment Check to verify native integration."
 Write-Host "  3. To use Chrome tabs, enable remote debugging in Chrome 144+ at chrome://inspect/#remote-debugging."
 Write-Host "     Open Computer Use -> Live Targets -> Connect Chrome and approve the request in Chrome."
-Write-Host "  4. In a chat, type @cu: to pick a Chrome tab or Windows window."
+
+$tutorialSkill = Join-Path $PluginDir "skills\computer-use-guide\SKILL.md"
+if ($isFirstInstall -and (Test-Path -LiteralPath $tutorialSkill -PathType Leaf)) {
+    Write-Host ""
+    Write-Host "First-install tutorial command: /computer-use-guide"
+}
 Write-Host ""

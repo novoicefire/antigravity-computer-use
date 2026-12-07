@@ -22,6 +22,10 @@ What this script automatically performs:
 3. Clones the repository into `%USERPROFILE%\.gemini\config\plugins\computer-use`. An existing Git install is eligible for a fast-forward update when its working tree is clean. The script renames an existing non-Git folder as a backup.
 4. Patches available Antigravity shortcuts to enable the app's local DevTools connection, then runs `scripts/doctor.ps1`. Review its reported dependencies and any shortcut warnings. The Chrome port-file check alone cannot verify that Chrome approved the connection.
 
+After installation succeeds, check the installer output for `First-install tutorial command: /computer-use-guide`. If present, include a brief invitation in your first reply to the user. Ask whether they would like the Computer Use tutorial and tell them to send `/computer-use-guide` in Antigravity if they do. If Antigravity still needs to be relaunched to load the plugin, give that step before the command. Keep the tutorial for the conversation in which the user requests it. For example, in Traditional Chinese:
+
+> Computer Use 已安裝。想看看使用教學嗎？重開 Antigravity 後，在對話框輸入 `/computer-use-guide` 並送出即可。
+
 If `py -3` still fails, install the launcher with `winget install --id Python.Python.3.12 -e` and verify `py -3 --version` in a new PowerShell session.
 
 ## Step 2 — Activate and verify in Antigravity

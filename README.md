@@ -56,6 +56,8 @@ Antigravity 的除錯連線負責外掛介面整合。Chrome 的遠端偵錯則�
 
 ## 使用教學
 
+首次請 Antigravity 協助安裝時，它會在安裝成功後詢問是否想看教學。直接使用 PowerShell 安裝時，終端機會顯示教學指令。要查看教學，在 Antigravity 對話框輸入 `/computer-use-guide` 並送出。[教學技能](./skills/computer-use-guide/SKILL.md)
+
 ### 1. 用 `@` 即時指定 Chrome 分頁或 Windows 桌面視窗
 - 在聊天框輸入 **`@`** 並選擇 **Computer Use**，或直接輸入 **`@cu:`**，即可選取已連線的 Chrome 分頁和 Windows 桌面視窗。清單會顯示網站圖示、應用程式圖示，以及目前瀏覽中的分頁。
 - 選取目標後，Antigravity 會在輸入框加入原生 `@` 標籤。接著在同一則訊息描述要執行的工作。
