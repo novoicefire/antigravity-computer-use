@@ -397,6 +397,7 @@
               <span class="label">光暈停留秒數</span>
               <span id="val-glowHoldSec" style="font-variant-numeric:tabular-nums;color:var(--cu-muted)">3.5 秒</span>
             </div>
+            <div class="desc">桌面視窗的光暈停留時間。Chrome 分頁至少停留 9 秒。</div>
             <input id="opt-glowHoldSec" type="range" min="0.5" max="12" step="0.5" value="3.5" />
           </div>
           <div class="row">
@@ -469,8 +470,8 @@
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">自動更新檢查間隔（小時）</div>
-              <div class="desc">設為 0 表示每次啟動皆檢查</div>
+              <div class="label">更新檢查最短間隔（小時）</div>
+              <div class="desc">設為 0 會取消兩次更新檢查間的時間限制。</div>
             </div>
             <input id="opt-autoUpdateIntervalHours" type="number" min="0" max="168" step="1" style="width:74px" />
           </div>
@@ -512,7 +513,7 @@
         <input id="target-search" type="text" placeholder="搜尋 Chrome 分頁或桌面視窗…" />
         <button id="btn-refresh-targets" class="btn" type="button">重新整理</button>
       </div>
-      <div class="desc" style="padding:0 2px">點擊任一項目即可直接插入原生 @ 膠囊標籤至目前對話輸入框（未開 CDP 時自動複製參照）。</div>
+      <div class="desc" style="padding:0 2px">點選目標即可附加至目前對話。沒有可用的輸入框時，可複製目標參照。</div>
       <div>
         <div class="section-title" id="tabs-heading">Chrome 分頁</div>
         <div id="chrome-connection" class="card" hidden>
@@ -721,7 +722,7 @@
           });
           const data = await res.json();
           logEl.textContent = data?.result?.output || (data.ok ? '完成' : '失敗');
-          showToast(data.ok ? '更新流程完成' : '更新發生錯誤');
+          showToast(data.ok ? '更新檢查完成，詳情請見下方紀錄' : '更新發生錯誤');
         } catch (err) {
           logEl.textContent = String(err);
         }
@@ -811,14 +812,16 @@
           });
           const data = await res.json();
           if (data.ok) {
-            showToast(`已插入「${target.title}」至對話輸入框`);
-          } else if (data?.materialized?.fallbackText) {
-            await navigator.clipboard?.writeText(data.materialized.fallbackText).catch(() => {});
-            showToast('未連上 CDP，已複製目標參照至剪貼簿');
+            showToast(`已附加「${target.title}」至對話輸入框`);
+            return;
           }
-        } catch {
-          showToast('附加目標失敗');
-        }
+          if (data?.materialized?.fallbackText && navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(data.materialized.fallbackText);
+            showToast('已複製目標參照，可貼到對話輸入框');
+            return;
+          }
+        } catch {}
+        showToast('未能附加或複製參照。請回到對話，使用 @cu: 選取目標。');
       }
 
       async function loadTargets() {
@@ -828,8 +831,10 @@
           if (data.ok && data.data) {
             latestTargets = data.data;
             renderTargets();
+            return true;
           }
         } catch {}
+        return false;
       }
 
       document.getElementById('btn-connect-chrome').addEventListener('click', async () => {
@@ -853,9 +858,9 @@
         event.target.replaceWith(document.createTextNode(isWindow ? '🪟' : '🌐'));
       }, true);
       document.getElementById('target-search')?.addEventListener('input', renderTargets);
-      document.getElementById('btn-refresh-targets')?.addEventListener('click', () => {
-        showToast('已重新整理目標清單');
-        void loadTargets();
+      document.getElementById('btn-refresh-targets')?.addEventListener('click', async () => {
+        const refreshed = await loadTargets();
+        showToast(refreshed ? '已重新整理目標清單' : '無法重新整理目標清單，請重試');
       });
 
       // 初始化與定期同步狀態

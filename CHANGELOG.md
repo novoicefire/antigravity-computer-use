@@ -17,6 +17,8 @@ All notable changes to **antigravity-computer-use** will be documented in this f
 - 改善左側入口的啟動與切頁速度，避免 Computer Use 和 Powertools 反覆移動側欄項目，造成滑鼠懸停閃爍和單擊失效。
 - 隔離 Computer Use 的元件探測函式，避免干擾 Powertools 的初始化與中文化。修正右側面板在淺色主題下的文字對比。
 - 支援中文視窗標題與 Chrome 需要核准的遠端偵錯模式，健檢可區分偵錯尚未啟用、等待授權及已連線。
+- 即時目標沒有可用的對話輸入框時，可將目標參照複製到剪貼簿。複製或更新失敗時，控制台會顯示對應的狀態。
+- 安裝與更新腳本會回報 Git 失敗。README 和代理安裝手冊補齊捷徑重開、Chrome 授權、v1.x 遷移與更新方式。
 
 ### 移除
 

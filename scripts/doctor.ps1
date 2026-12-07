@@ -171,7 +171,7 @@ if (Test-Path (Join-Path $PluginDir ".git")) {
 # 8. Chrome Remote Debugging (DevToolsActivePort) check
 $devtoolsPort = Join-Path $env:LOCALAPPDATA "Google\Chrome\User Data\DevToolsActivePort"
 if (Test-Path $devtoolsPort) {
-    Write-Check "PASS" "Chrome Remote Debugging" "DevToolsActivePort found (Chrome --autoConnect & existing-profile ready)."
+    Write-Check "PASS" "Chrome Remote Debugging" "Chrome port file found. To read open tabs, connect in Computer Use -> Live Targets and approve in Chrome."
 } else {
     Write-Check "WARN" "Chrome Remote Debugging" "DevToolsActivePort not found. Open Chrome -> chrome://inspect/#remote-debugging -> Enable remote debugging."
     $warnCount++
@@ -181,7 +181,7 @@ if (Test-Path $devtoolsPort) {
 $agyDevtoolsPort = Join-Path $env:APPDATA "Antigravity\DevToolsActivePort"
 if (Test-Path $agyDevtoolsPort) {
     $agyPortNum = (Get-Content $agyDevtoolsPort -TotalCount 1 -ErrorAction SilentlyContinue)
-    Write-Check "PASS" "Antigravity CDP Port" "Active on port $agyPortNum (live @ mention picker ready)."
+    Write-Check "PASS" "Antigravity CDP Port" "Port file reports $agyPortNum. Confirm native integration in the Computer Use panel."
 } else {
     Write-Check "WARN" "Antigravity CDP Port" "DevToolsActivePort not found yet. Restart Antigravity via patched shortcut to enable live @ picker."
     $warnCount++

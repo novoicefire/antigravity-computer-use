@@ -139,11 +139,14 @@ if (-not (Test-Path $pluginsRoot)) {
 if (Test-Path (Join-Path $PluginDir ".git")) {
     Write-Host "Existing git-tracked plugin detected. Updating with git pull --ff-only..." -ForegroundColor Yellow
     $dirty = (& git -C $PluginDir status --porcelain)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to check the existing plugin working tree." }
     if ($dirty) {
         Write-Warning "Local uncommitted changes detected in $PluginDir. Skipping git pull to protect your edits."
     } else {
         & git -C $PluginDir fetch --tags origin
+        if ($LASTEXITCODE -ne 0) { throw "Unable to fetch updates from origin." }
         & git -C $PluginDir pull --ff-only origin $Branch
+        if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward the existing plugin to origin/$Branch." }
     }
 } elseif (Test-Path $PluginDir) {
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
@@ -151,8 +154,10 @@ if (Test-Path (Join-Path $PluginDir ".git")) {
     Write-Host "Existing non-git folder detected. Backing up to $backupDir..." -ForegroundColor Yellow
     Move-Item -Path $PluginDir -Destination $backupDir
     & git clone --branch $Branch $RepoUrl $PluginDir
+    if ($LASTEXITCODE -ne 0) { throw "Unable to clone Computer Use. The previous folder is at '$backupDir'." }
 } else {
     & git clone --branch $Branch $RepoUrl $PluginDir
+    if ($LASTEXITCODE -ne 0) { throw "Unable to clone Computer Use." }
 }
 
 # Patch Antigravity shortcuts with --remote-debugging-port=0 for live @ mention & Sidecar integration
@@ -169,6 +174,7 @@ if (-not $SkipDoctor) {
     $doctorScript = Join-Path $PluginDir "scripts\doctor.ps1"
     if (Test-Path $doctorScript) {
         & $doctorScript -PluginDir $PluginDir
+        if ($LASTEXITCODE -ne 0) { throw "Plugin files are in place, but the environment check reported a failure." }
     }
 }
 
@@ -176,9 +182,10 @@ Write-Host ""
 Write-Host "=====================================================" -ForegroundColor Green
 Write-Host " Setup Complete!" -ForegroundColor Green
 Write-Host "=====================================================" -ForegroundColor Green
-Write-Host "Next steps:"
-Write-Host "  1. Open Chrome (144+) -> chrome://inspect/#remote-debugging"
-Write-Host "     Check 'Enable remote debugging' (one-time setup for logged-in Chrome)."
-Write-Host "  2. In Antigravity, reload/restart if the plugin is newly installed, then ensure 'computer-use' is enabled."
-Write-Host "  3. Try asking Antigravity: 'List all my open Chrome tabs in the background.'"
+Write-Host "Finish setup in Antigravity"
+Write-Host "  1. Fully quit Antigravity, reopen it from the debug-enabled shortcut, then check that Computer Use is enabled in Plugins."
+Write-Host "  2. Open Computer Use -> Environment Check to verify native integration."
+Write-Host "  3. To use Chrome tabs, enable remote debugging in Chrome 144+ at chrome://inspect/#remote-debugging."
+Write-Host "     Open Computer Use -> Live Targets -> Connect Chrome and approve the request in Chrome."
+Write-Host "  4. In a chat, type @cu: to pick a Chrome tab or Windows window."
 Write-Host ""

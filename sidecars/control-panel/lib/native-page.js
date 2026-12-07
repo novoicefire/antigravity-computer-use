@@ -51,6 +51,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
   return function ComputerUseManagementPage() {
     const [tab, setTab] = R.useState('settings');
     const [version, setVersion] = R.useState('2.0.0');
+    const [cdpConnected, setCdpConnected] = R.useState(false);
     const [settings, setSettings] = R.useState(() => getInitialSettings());
     const [doctor, setDoctor] = R.useState(null);
     const [doctorLoading, setDoctorLoading] = R.useState(false);
@@ -75,6 +76,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
       try {
         const data = await hostCall('settings.get');
         if (data?.version) setVersion(data.version);
+        setCdpConnected(Boolean(data?.cdp?.connected));
         if (data?.settings) setSettings(data.settings);
       } catch {}
     }, []);
@@ -155,12 +157,27 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
       try {
         const res = await hostCall('update.run', { upgradeDriver });
         setUpdateLog(res?.output || (res?.ok ? '更新完成' : '更新失敗'));
-        flashToast(res?.ok ? '更新完成' : '更新發生錯誤');
+        flashToast(res?.ok ? '更新檢查完成，詳情請見下方紀錄' : '更新發生錯誤');
       } catch (err) {
         setUpdateLog(err?.message || String(err));
       } finally {
         setUpdating(false);
       }
+    };
+
+    const attachTarget = async target => {
+      if (onAttachTarget?.(target)?.ok) {
+        flashToast(`已附加「${target.title}」至對話輸入框`);
+        return;
+      }
+      try {
+        if (target.fallbackText && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(target.fallbackText);
+          flashToast('已複製目標參照，可貼到對話輸入框');
+          return;
+        }
+      } catch {}
+      flashToast('未能複製參照。請回到對話，使用 @cu: 選取目標。');
     };
 
     const connectChrome = async () => {
@@ -203,7 +220,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
             renderIcon ? renderIcon('monitor', 20) : null,
             h('h1', { className: 'cu-page-h1' }, 'Computer Use'),
             h('span', { className: 'cu-page-ver' }, `v${version}`),
-            h('span', { className: 'cu-page-status-pill' }, '● 原生 CDP 已連線')
+            cdpConnected ? h('span', { className: 'cu-page-status-pill' }, '● Antigravity CDP 已連線') : null
           ),
           h(
             'div',
@@ -285,7 +302,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                   SettingRow,
                   {
                     title: '光暈停留秒數',
-                    desc: '動作完成後霓虹邊框維持顯示的秒數',
+                    desc: '桌面視窗的光暈停留時間。Chrome 分頁至少停留 9 秒。',
                     right: h('span', { className: 'cu-page-mono' }, `${settings.glowHoldSec ?? 3.5} 秒`),
                   },
                   h('input', {
@@ -382,8 +399,8 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                   }),
                 }),
                 h(SettingRow, {
-                  title: '自動更新檢查間隔（小時）',
-                  desc: '設為 0 代表每次啟動皆檢查',
+                  title: '更新檢查最短間隔（小時）',
+                  desc: '設為 0 會取消兩次更新檢查間的時間限制。',
                   right: h('input', {
                     type: 'number',
                     min: 0,
@@ -448,7 +465,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                     right: h(
                       'div',
                       { style: { display: 'flex', gap: '8px' } },
-                      h('button', { type: 'button', className: 'cu-page-btn', disabled: updating, onClick: () => void runUpdate(false) }, '更新外掛'),
+                      h('button', { type: 'button', className: 'cu-page-btn', disabled: updating, onClick: () => void runUpdate(false) }, '立即更新外掛'),
                       h('button', { type: 'button', className: 'cu-page-btn', disabled: updating, onClick: () => void runUpdate(true) }, '更新並升級 cua-driver')
                     ),
                   },
@@ -504,12 +521,9 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                           {
                             type: 'button',
                             className: 'cu-page-btn',
-                            onClick: () => {
-                              const r = onAttachTarget?.(t);
-                              flashToast(r?.ok ? `已插入「${t.title}」至對話框` : '請先開啟一個對話視窗再附加目標');
-                            },
+                            onClick: () => void attachTarget(t),
                           },
-                          '附加至對話'
+                          '附加或複製參照'
                         ),
                       })
                     )
@@ -535,12 +549,9 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                           {
                             type: 'button',
                             className: 'cu-page-btn',
-                            onClick: () => {
-                              const r = onAttachTarget?.(w);
-                              flashToast(r?.ok ? `已插入「${w.title}」至對話框` : '請先開啟一個對話視窗再附加目標');
-                            },
+                            onClick: () => void attachTarget(w),
                           },
-                          '附加至對話'
+                          '附加或複製參照'
                         ),
                       })
                     )

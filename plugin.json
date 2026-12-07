@@ -3,7 +3,7 @@
   "name": "computer-use",
   "displayName": "Computer Use (Background Desktop & Chrome)",
   "version": "2.0.0",
-  "description": "Codex-style background computer use for Windows and logged-in Chrome without hijacking the physical mouse cursor or stealing window focus.",
+  "description": "Background control of Windows apps and your existing Chrome tabs, with a native @ target picker, a Computer Use panel, and window glow feedback.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "novoicefire",
@@ -15,8 +15,8 @@
     "url": "https://github.com/novoicefire/antigravity-computer-use.git"
   },
   "suggestedPrompts": [
-    "在不搶滑鼠的情況下，列出我目前 Chrome 開著的所有已登入分頁",
+    "從 @cu: 選取目標，整理這個 Chrome 分頁的重點",
     "在背景幫我打開小算盤或記事本執行操作，不要切換我的前景視窗",
-    "檢查目前 Computer Use（cua-driver 與 Chrome 遠端偵錯）的環境狀態"
+    "檢查 Computer Use 的 Antigravity 連線、Chrome 遠端偵錯和 cua-driver 狀態"
   ]
 }

@@ -17,6 +17,7 @@ if (-not (Test-Path (Join-Path $PluginDir ".git"))) {
 }
 
 $dirty = (& git -C $PluginDir status --porcelain)
+if ($LASTEXITCODE -ne 0) { throw "Unable to check the plugin working tree." }
 if ($dirty) {
     Write-Host "Local uncommitted changes detected in ${PluginDir}:" -ForegroundColor Yellow
     $dirty | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
@@ -24,19 +25,24 @@ if ($dirty) {
 }
 
 $beforeRev = (& git -C $PluginDir rev-parse --short HEAD)
+if ($LASTEXITCODE -ne 0) { throw "Unable to identify the installed revision." }
 Write-Host "Current revision: $beforeRev"
 Write-Host "Fetching latest updates from origin/$Branch..." -ForegroundColor Cyan
 & git -C $PluginDir fetch --tags origin
+if ($LASTEXITCODE -ne 0) { throw "Unable to fetch updates from origin." }
 
 $behindCount = (& git -C $PluginDir rev-list --count "HEAD..origin/$Branch")
+if ($LASTEXITCODE -ne 0) { throw "Unable to compare HEAD with origin/$Branch." }
 if ([int]$behindCount -gt 0) {
     Write-Host "Incoming commits ($behindCount):" -ForegroundColor Green
     & git -C $PluginDir log --oneline "HEAD..origin/$Branch"
     & git -C $PluginDir pull --ff-only origin $Branch
+    if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward to origin/$Branch. Review the local branch before retrying." }
     $afterRev = (& git -C $PluginDir rev-parse --short HEAD)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to verify the revision after updating." }
     Write-Host "Updated successfully: $beforeRev -> $afterRev" -ForegroundColor Green
 } else {
-    Write-Host "Plugin is already up to date ($beforeRev)." -ForegroundColor Green
+    Write-Host "No incoming commits from origin/$Branch (installed revision $beforeRev)." -ForegroundColor Green
 }
 
 if ($UpgradeDriver) {
@@ -59,8 +65,9 @@ if (-not $SkipDoctor) {
     $doctorScript = Join-Path $PluginDir "scripts\doctor.ps1"
     if (Test-Path $doctorScript) {
         & $doctorScript -PluginDir $PluginDir
+        if ($LASTEXITCODE -ne 0) { throw "Update finished, but the environment check reported a failure." }
     }
 }
 
 Write-Host ""
-Write-Host "Tip: If mcp_config.json or bin/*.py changed, toggle the plugin off/on in Antigravity Customizations (or restart Antigravity) to reload the MCP server." -ForegroundColor DarkGray
+Write-Host "To load the updated Sidecar and MCP processes, quit Antigravity and reopen it from its debug-enabled shortcut." -ForegroundColor DarkGray

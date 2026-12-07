@@ -9,7 +9,7 @@
   },
   "restart_policy": "always",
   "display_name": "Computer Use",
-  "description": "Computer Use 設定與控制台、即時 @ 分頁／視窗選擇器與環境健檢面板。",
+  "description": "調整視窗光暈、檢查執行環境，並搜尋和選取 Chrome 分頁或 Windows 桌面視窗。",
   "has_web_ui": true,
   "agent_permissions": {
     "allows_user_interactions": false

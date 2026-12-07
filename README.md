@@ -7,56 +7,50 @@
 
 ## 核心特色
 
-- **不搶滑鼠、不搶焦點的背景操作**：透過 `cua-driver`（Windows UI Automation + Background `PostMessage` + Synthetic-Pen Injection）操作桌面軟體與視窗拖曳，你可以繼續工作完全不受干擾。
+- **Windows 背景操作**透過 `cua-driver` 操作支援的視窗和控制項，保留實體滑鼠與前景焦點。
 - **已登入 Chrome 分頁感知（Tab-Aware）背景操作與截圖**：透過 `existing-profile` 與 `--autoConnect` 直接操作你平常已登入的 Chrome（保留所有登入狀態、Cookie、擴充功能），即使你切換去看別的分頁或將其他視窗蓋在 Chrome 上方，AI 仍可在背景點擊、填表並透過 CDP 直接擷取該分頁畫面。
 - **高 DPI 雙向圓角霓虹光暈 ＋ 60 FPS 跨分頁防漏守衛**：代理層 (`bin/cua_window_glow_proxy.py` 與 `bin/cua_devtools_glow_proxy.py`) 自動依螢幕 DPI（支援 2.8K / 4K 200% 縮放與最大化視窗）渲染同色圓角內外光暈（`agy-cursor` → `#4CCCE0`），嚴格釘在目標視窗正上方一層 Z-Order；並以 **60 FPS（`<16ms`）** 即時監控分頁標題，切走或開新分頁瞬間隱藏外框與虛擬游標、切回才浮現（若背景執行時視窗被蓋住，切回目標分頁才開始計算顯示秒數）。
 - **Chrome 遠端桌面（`<canvas>`）與多視窗自動 CDP 救援**：內建零依賴本機 CDP WebSocket 救援通道 (`bin/cua_cdp_rescue.py`)，當多視窗觸發 `heuristic` 唯讀限制或操作 Chrome 遠端桌面等純 `<canvas>` 畫面時，自動無縫切換為背景像素座標點擊／拖曳／滾輪／鍵盤輸入與 `Page.captureScreenshot` 截圖。
-- **聊天框原生 `@` 即時選取 Chrome 分頁與 Windows 桌面視窗**：透過輕量級 Node.js Sidecar ＋ 本機 CDP 注入，輸入 `@` 即時顯示帶真實網站 Favicon 與 **`● 瀏覽中`** 標記的 Chrome 分頁以及開啟中的 Windows 桌面視窗；點選時按需寫入 `plugin_data/computer-use/targets/` 並插入原生 `@` 膠囊標籤（零汙染 `~/.gemini/config/rules/`；無 CDP 時自動降級回 `rules/chrome-tab-*.md` 同步）。
-- **Antigravity 統一「Computer Use 設定與控制台」Sidecar 面板**：Geist 極簡黑白灰深淺自適應介面，整合 **設定（螢光外框顏色／停留秒數／防截圖／一鍵光暈閃爍預覽／`@` 選單開關／自動更新，全面熱載入免重啟 MCP）**、**環境健檢（視覺化 `doctor.ps1` 與一鍵更新／修補捷徑）** 與 **即時目標預覽**；CDP 就緒時另於左側導覽欄提供可開關快捷入口。
+- **原生 `@` 選單**可選取已連線的 Chrome 分頁或 Windows 桌面視窗，並將目標參照附加到對話。清單會顯示網站及視窗圖示，並標記目前瀏覽中的分頁。啟用相容選項時，Antigravity 原生整合不可用可回退至舊版 Chrome 分頁規則。
+- **Computer Use 控制台**提供中央設定頁和右側擴充面板，可調整外觀、執行環境健檢、更新外掛以及檢視即時目標。
 - **檔案下載／上傳無痛處理**：支援透過 `browser_download` / `browser_set_input_files` 繞過檔案總管彈窗直接存取檔案，也支援直接背景操作 Windows 檔案總管與「另存新檔」對話框。
 - **Git 驅動持續更新**：外掛本體就是 Git Repository，支援背景無感自動更新，任何電腦一條指令（或一句話請 Antigravity）即可同步最新功能。
 
 ---
 
-## 快速安裝（二選一，皆為全自動）
+## 安裝
 
-> **系統需求**：Windows 10 / 11、Google Antigravity、Google Chrome（建議 144+）。缺少 Git / Python 3 / Node.js / `cua-driver` 時，安裝腳本會自動補齊。
+需要 Windows 10 或 11，以及已安裝的 Google Antigravity。安裝腳本使用 `winget` 補裝缺少的 Git、Python 3.12（含 `py`）和 Node.js LTS，並安裝 `cua-driver`。使用既有 Node.js 安裝時，建議採用 22.15 以上的 LTS 版本。Windows 桌面功能可單獨使用。若要讀取平常使用的 Chrome 分頁，需使用 Chrome 144 或更新版本。
 
-### 方法一：直接貼一句話給 Antigravity 全自動安裝（最推薦）
+### 讓 Antigravity 協助安裝
 
-在任意一台新電腦打開 **Google Antigravity**，直接貼上這句話：
+在 Antigravity 貼上下列指令。安裝代理會執行腳本並驗證，最後由你確認外掛啟用與 Chrome 授權。[代理安裝手冊](./INSTALL_FOR_AGENT.md)
 
 ```text
-請閱讀 https://github.com/novoicefire/antigravity-computer-use 的 INSTALL_FOR_AGENT.md，依照裡面的步驟幫這台電腦自動安裝、設定並驗證 computer-use 外掛。
+請閱讀 https://github.com/novoicefire/antigravity-computer-use 的 INSTALL_FOR_AGENT.md，依照手冊在這台電腦安裝並驗證 Computer Use 外掛。
 ```
 
-Antigravity 會自動幫你跑完相依套件安裝、Clone 外掛、環境健檢，並引導你完成最後一步 Chrome 開關。
-
-### 方法二：PowerShell 一行指令安裝
-
-打開 Windows PowerShell，直接貼上執行：
+### 使用 PowerShell 安裝
 
 ```powershell
 irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/scripts/install.ps1 | iex
 ```
 
-腳本會自動完成：
-1. 檢查並透過 `winget` 安裝 **Git**、**Python 3.12 (`py -3`)**、**Node.js LTS (`npx`)**（已安裝則自動略過）。
-2. 安裝 **`cua-driver`**（自動設定 `CUA_DRIVER_NO_CONNECT=1` 非互動安裝）。
-3. 將本專案 Clone 到 `%USERPROFILE%\.gemini\config\plugins\computer-use`（若已安裝則自動 `git pull` 更新）。
-4. 執行 `scripts/doctor.ps1` 輸出完整環境健檢報告。
+腳本會把外掛安裝到 `%USERPROFILE%\.gemini\config\plugins\computer-use`，修補可找到的 Antigravity 捷徑並執行健檢。若外掛已透過 Git 安裝，只有工作目錄乾淨時才嘗試快轉更新。舊的非 Git 安裝目錄會先改名備份。
 
----
+### 啟用 Computer Use
 
-## 首次使用必做：開啟 Chrome 遠端偵錯（一次性設定，5 秒）
+1. 完整結束 Antigravity，再用已修補的 Antigravity 捷徑開啟。該捷徑會啟用原生 `@` 選單和左側入口所需的本機除錯連線。
+2. 在 Antigravity 的「外掛」頁確認 Computer Use 已啟用。
+3. 開啟左側「Computer Use」，或從右側面板按「+」加入 Computer Use，然後用「環境健檢」確認狀態。如果原生整合尚未連線，可從右側面板修補捷徑，再用該捷徑重開 Antigravity。
 
-為了讓外掛能**直接操作你已經登入好的 Chrome 分頁**（無須另開空白瀏覽器或重新登入），請在平常使用的 Chrome 做一次以下設定：
+### 連線至你已開啟的 Chrome
 
-1. 在 Chrome 網址列輸入並前往：`chrome://inspect/#remote-debugging`
-2. 勾選 **Enable remote debugging（允許遠端偵錯）**
-3. 確認 Antigravity 的 **Customizations → Plugins** 中 **`Computer Use (Background Desktop & Chrome)`** 已啟用（若是全新安裝，重新載入或重開一次 Antigravity 讓 MCP 啟動即可）。
+1. 在平常使用的 Chrome 造訪 `chrome://inspect/#remote-debugging`，勾選「允許遠端偵錯」並保留 Chrome 執行。
+2. 在 Computer Use 開啟「即時目標」，按「連線 Chrome」。
+3. 切換到 Chrome，在提示中選擇「允許」，回到 Computer Use 確認分頁已顯示。
 
-> 從 Computer Use 的「即時目標」選擇「連線 Chrome」，並在 Chrome 的遠端偵錯提示中選擇「允許」。連線中斷後可以從同一處重新連線。
+Antigravity 的除錯連線負責外掛介面整合。Chrome 的遠端偵錯則供外掛列出與操作 Chrome 分頁。Chrome 重新啟動或連線中斷後，視提示從「即時目標」重新連線並核准。
 
 ---
 
@@ -64,15 +58,15 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 
 ### 1. 用 `@` 即時指定 Chrome 分頁或 Windows 桌面視窗
 - 在聊天框輸入 **`@`** 並選擇 **Computer Use**，或直接輸入 **`@cu:`**，即可選取已連線的 Chrome 分頁和 Windows 桌面視窗。清單會顯示網站圖示、應用程式圖示，以及目前瀏覽中的分頁。
-- 點擊（或以 `Alt + ↑↓` / `Enter`）選取目標後，系統會以 Antigravity 原生 `@` 膠囊標籤插入輸入框，直接下指令即可：
+- 選取目標後，Antigravity 會在輸入框加入原生 `@` 標籤。接著在同一則訊息描述要執行的工作。
   - 「幫我整理這個分頁的重點並填寫表單，不要搶我滑鼠」
   - 「在背景幫我把這個頁面的 PDF 下載到 `D:\Downloads`」
 
 ### 2. 用側邊欄「Computer Use」設定與控制台面板
-- 在 Antigravity 右側面板點擊 **`+` → `Computer Use`**（或點擊左側導覽欄的 **Computer Use** 快捷入口）：
-  - **設定**：即時熱調整螢光邊框顏色（`auto`／色票／自訂色碼）、停留秒數、防截圖開關、一鍵測試光暈預覽、`@` 選單與桌面視窗開關、自動更新間隔（修改立即生效，無須重啟 MCP）。
-  - **環境健檢**：檢視 Antigravity CDP、Chrome 遠端偵錯、`cua-driver`、Python/Node 燈號，支援一鍵修補除錯埠捷徑與一鍵更新外掛／升級 `cua-driver`。
-  - **即時目標**：檢視、搜尋及附加 Chrome 分頁與桌面視窗。Chrome 需要授權時，請先點選「連線 Chrome」。
+- 點擊左側導覽欄的 **Computer Use** 以開啟中央設定頁，或在右側面板按 **+ → Computer Use**，讓控制台與對話並排。
+  - **設定**可即時調整邊框顏色和停留時間、預覽光暈、切換截圖排除與原生入口，並設定自動更新。
+  - **環境健檢**可檢視 Antigravity 本機連線、Chrome 授權狀態與安裝相依項目，並修補 Antigravity 捷徑、更新外掛或升級 `cua-driver`。
+  - **即時目標**可搜尋已連線的 Chrome 分頁與 Windows 視窗。右側面板可直接附加目標到目前對話。沒有可用的輸入框時，可複製目標參照，再貼到對話。
 
 ### 3. 背景操控 Windows 桌面軟體（含拖曳與檔案總管）
 直接對 Antigravity 下指令即可，例如：
@@ -89,12 +83,12 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 ## 持續更新與環境診斷
 
 ### 背景無感自動更新（預設啟用）
-- 只要是透過上述安裝方式（Git 追蹤模式）安裝的電腦，每次啟動 Antigravity（以及持續執行每 6 小時），外掛會自動在背景檢查 `origin/main` 並執行 **`git pull --ff-only`**，全程不彈視窗、不影響啟動速度。
-- **多重安全保護**：僅在 `main` 分支且無本機修改時才會自動拉取；若你有自訂修改或處於離線狀態會自動靜默略過。
-- 若想關閉自動更新或調整間隔，可在 `mcp_config.json` 的 `env` 調整 `CUA_AUTO_UPDATE`（`"false"` 關閉）與 `CUA_AUTO_UPDATE_INTERVAL_HOURS`（預設 `"6"`）。
+- 外掛啟動後會安排背景更新檢查。預設兩次檢查至少相隔 6 小時。只有 Git 安裝位在乾淨的 `main` 分支時才會從 `origin/main` 快轉更新。
+- 有本機修改或無法連線到 GitHub 時，背景更新會略過。
+- 可在 Computer Use 的「設定」關閉自動更新，或調整檢查的最短間隔。填入 `0` 會取消兩次檢查間的最短時間限制。
 
 ### 立即手動更新（或順便升級 `cua-driver`）
-你可以直接對 Antigravity 說：
+在 Computer Use 的「環境健檢」選擇「立即更新外掛」，或直接對 Antigravity 說
 > 「幫我更新 `computer-use` 外掛」
 
 或在 PowerShell 執行：
@@ -107,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -UpgradeDriver
 ```
 
-> 若更新內容包含 `mcp_config.json` 或 `bin/*.py`，更新後在 Antigravity 外掛頁面將 `computer-use` 關閉再開一次（或重開 Antigravity）即可熱重載。
+手動更新會在有未提交修改或無法將分支快轉到遠端版本時停止。下載新版本後，完整結束 Antigravity 並從已修補的捷徑重新開啟，以載入新版 Sidecar 和 MCP。從 v1.x 升級後，可從右側面板按「+」加入新版 Computer Use。若原生入口尚未出現，先在「環境健檢」修補捷徑，再用該捷徑重開。
 
 ### 隨時執行環境健檢
 ```powershell
@@ -116,7 +110,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ### 執行自動化測試
 
-在專案目錄執行。Sidecar 測試使用 Node.js 22 以上的 LTS 版本。
+在專案目錄執行。Sidecar 測試使用 Node.js 22.15 以上的 LTS 版本。
 ```powershell
 py -3 -m unittest discover -s tests -v
 node --test tests/test_sidecar.mjs
@@ -126,7 +120,7 @@ node --test tests/test_sidecar.mjs
 
 ## 客製化設定 (`mcp_config.json`)
 
-可在 `%USERPROFILE%\.gemini\config\plugins\computer-use\mcp_config.json` 的 `cua-driver.env`（及 `chrome-devtools.env`）調整外觀與行為：
+優先從 Computer Use 的「設定」調整。下列 `mcp_config.json` 環境變數供 MCP 啟動時作為備用設定。
 
 | 環境變數 | 預設值 | 說明 |
 | :--- | :--- | :--- |
@@ -174,16 +168,18 @@ antigravity-computer-use/
 ## 常見問題排錯（FAQ）
 
 1. **`chrome-devtools` 顯示 `Could not find DevToolsActivePort`**
-   - 請確認已在 Chrome 打開 `chrome://inspect/#remote-debugging` 並勾選「允許遠端偵錯」，且 Chrome 正在執行中。
+   - 保持 Chrome 開啟，在 `chrome://inspect/#remote-debugging` 勾選「允許遠端偵錯」，再從 Computer Use → 即時目標按「連線 Chrome」並在 Chrome 核准。
 2. **需要操控「以系統管理員身分執行」的視窗**
    - 請以「系統管理員身分」開一次 PowerShell 執行：
      ```powershell
      cua-driver autostart enable
      cua-driver autostart kick
      ```
-3. **`scripts/doctor.ps1` 提示找不到 `py -3`**
-   - 代表系統裝的是不含 `py` launcher 的 Python（如 Microsoft Store 版或 Conda）。建議執行 `winget install --id Python.Python.3.12 -e` 補齊官方 Launcher，或暫時將 `mcp_config.json` 的 `"command": "py"` 與 `"-3"` 改為 `"command": "python"`。
-4. **如何貢獻或二次開發？**
+3. **左側 Computer Use 或原生 `@` 選單沒有出現**
+   - 在右側 Computer Use 的「環境健檢」檢查 Antigravity 除錯埠。按「修補除錯埠捷徑」，完整結束 Antigravity 並用已修補的捷徑重開。在「設定」確認原生選單與左側入口都已啟用。
+4. **`scripts/doctor.ps1` 提示找不到 `py -3`**
+   - 執行 `winget install --id Python.Python.3.12 -e` 安裝官方 Python 與 Launcher。重新開啟 PowerShell，確認 `py -3 --version` 可以執行。
+5. **如何貢獻或二次開發？**
    - 直接在 `%USERPROFILE%\.gemini\config\plugins\computer-use` 修改並即時測試，確認無誤後即可 `git commit` / `git push` 或發起 Pull Request！
 
 ## License

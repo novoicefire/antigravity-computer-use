@@ -1,6 +1,6 @@
 ---
 name: computer-use-setup
-description: Setup, health diagnostics, and troubleshooting guide for Codex-style background Computer Use in Antigravity (combining cua-driver + cua_window_glow_proxy.py for same-color glowing border & virtual cursor on Windows GUI and chrome-devtools --autoConnect for logged-in Chrome control without hijacking the mouse).
+description: Set up and troubleshoot Computer Use in Antigravity, including the v2 control panel, Windows background controls, Chrome connection approval, and plugin updates.
 ---
 <!-- Computer Use 環境設定與診斷技能：指導 Agent 如何檢查與修復 cua-driver、視窗同色螢光外框代理及 Chrome --autoConnect -->
 
@@ -10,7 +10,7 @@ Use this skill when the user asks to check, set up, repair, customize, or test b
 
 ## 1. Architecture Overview
 
-This plugin combines two non-intrusive control planes plus a Win32/DWM rounded glow border proxy so the agent never hijacks the user's physical mouse cursor:
+The plugin's Windows and Chrome tools support background operation. Its Sidecar provides the settings and target picker.
 
 1. **Background Windows GUI Control + High-DPI Tab-Aware Glow Proxy (`cua-driver` + `bin/cua_window_glow_proxy.py` + `bin/cua_cdp_rescue.py`)**:
    - Uses Windows UI Automation (`IUIAutomationInvokePattern` / `ValuePattern`) and background window messages (`PostMessage`) with `delivery_mode: "background"`.
@@ -21,7 +21,13 @@ This plugin combines two non-intrusive control planes plus a Win32/DWM rounded g
 2. **Logged-in Chrome DevTools Control (`chrome-devtools` MCP with `--devtools-proxy` & `--autoConnect`)**:
    - Connects directly to the user's active Chrome profile via Chrome DevTools Protocol (CDP), retaining all cookies, logins, and extensions, while `bin/cua_devtools_glow_proxy.py` provides the same Tab-Aware rounded neon border and virtual cursor feedback.
 
+3. **Computer Use Sidecar**
+   - Open Computer Use from the left sidebar or from **+ → Computer Use** on the right. Its Settings, Environment Check, and Live Targets views cover both tool connections.
+   - The Antigravity shortcut's local debugging connection enables native `@` integration. Chrome's remote debugging setting and its approval prompt govern access to Chrome tabs.
+
 ## 2. Diagnostic Checklist
+
+For a fresh install, follow the repository's [installation guide](../../INSTALL_FOR_AGENT.md).
 
 ### A. Verify `cua-driver` Installation & Health
 
@@ -48,17 +54,16 @@ To test the rounded window glow border standalone on any `window_id` (`HWND`) fr
 py -3 "$env:USERPROFILE\.gemini\config\plugins\computer-use\bin\cua_window_glow_proxy.py" --test-hwnd <window_id> agy-cursor
 ```
 
-To customize the border color or hold duration, edit `env` in `~/.gemini/config/plugins/computer-use/mcp_config.json`:
+Use **Computer Use → Settings** to customize and preview the glow. MCP processes can also use these fallback values in `mcp_config.json` when a setting has no saved value.
 - `"CUA_GLOW_COLOR"`: `"auto"` (default, automatically matches `cua-driver`'s virtual cursor color for the active session) or any 6-digit hex color such as `"#A855F7"`.
 - `"CUA_GLOW_HOLD_SEC"`: `"3.5"` (seconds to keep the glow border visible on desktop apps; browser tabs hold for at least `9.0`s with foreground-reveal timing).
 - `"CUA_EXCLUDE_FROM_CAPTURE"`: `"false"` (default, allows screenshots and recordings to capture the glow border and proxy cursor; set to `"true"` to enable `WDA_EXCLUDEFROMCAPTURE`).
 
 ### C. Verify Logged-in Chrome (`--autoConnect`)
 
-1. Call the `chrome-devtools` MCP `list_pages` tool.
-2. If it returns `Could not find DevToolsActivePort`:
-   - Instruct the user to open `chrome://inspect/#remote-debugging` in their everyday Chrome browser (Chrome 144+) and check **Enable remote debugging**.
-   - Re-test with `list_pages`.
+1. In Chrome 144 or later, have the user enable remote debugging at `chrome://inspect/#remote-debugging`.
+2. Open **Computer Use → Live Targets → Connect Chrome**, then have the user approve the prompt in Chrome.
+3. Verify the tab list in Live Targets or call the `chrome-devtools` MCP `list_pages` tool. If the port file is missing, check the Chrome setting. If Chrome requires approval, retry the connection and let the user approve it.
 
 ### D. Run Full Environment Doctor & Auto-Update from GitHub
 
@@ -67,10 +72,10 @@ To customize the border color or hold duration, edit `env` in `~/.gemini/config/
    powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\doctor.ps1"
    ```
 2. **Update plugin from GitHub** (`https://github.com/novoicefire/antigravity-computer-use`):
-   - Background auto-update (`git pull --ff-only` on clean `main` every `CUA_AUTO_UPDATE_INTERVAL_HOURS`, default `6`h) is enabled by default via `CUA_AUTO_UPDATE: "true"` in `mcp_config.json`.
-   - To trigger an immediate manual update (or check status):
+   - **Computer Use → Settings** controls background updates and the minimum time between checks. Updates default to enabled with a six-hour minimum interval. They fast-forward a clean `main` checkout.
+   - For a manual update, use **Computer Use → Environment Check → Update Plugin**, or run the PowerShell updater.
      ```powershell
      powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
      ```
    - Add `-UpgradeDriver` to also upgrade `cua-driver.exe` to the latest upstream release.
-   - If `mcp_config.json` or any `bin/*.py` module changed, instruct the user to toggle `[computer-use](customization://computer-use)` off and back on (or restart Antigravity) to reload the MCP server.
+   - After an update, have the user fully quit Antigravity and launch it from the patched shortcut to load the updated Sidecar and MCP processes.
