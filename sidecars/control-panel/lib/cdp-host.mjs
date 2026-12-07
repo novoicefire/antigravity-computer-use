@@ -29,9 +29,9 @@ const WINDOW_POLL_MS = 3500;
 function readPluginVersion() {
   try {
     const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-    return JSON.parse(raw).version || '2.0.0';
+    return JSON.parse(raw).version || '2.0.1';
   } catch {
-    return '2.0.0';
+    return '2.0.1';
   }
 }
 
@@ -135,7 +135,7 @@ export function buildInjectedBundle({ declaredNames, settings, panelUrl, version
   return [
     `globalThis.__computerUseConfig = ${JSON.stringify({
       bundleHash,
-      version: version || '2.0.0',
+      version: version || '2.0.1',
       settings,
       panelUrl,
       declaredNames,

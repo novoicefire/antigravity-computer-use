@@ -3,6 +3,17 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.0.1] - 2026-12-07
+
+### 新增
+
+- 在 Antigravity 對話送出 `/computer-use-guide` 即可查看 Computer Use 教學，涵蓋首次設定、目標選取、Chrome 連線與外掛更新。
+- 首次安裝成功後會提示教學指令。由 Antigravity 協助安裝時，安裝代理會先詢問使用者是否想看教學。
+
+### 修正
+
+- 一次 Chrome 分頁查詢逾時後，Computer Use 會保留仍開啟的偵錯連線，重新整理時可沿用已核准的連線。Chrome 建立新連線時仍需要核准。
+
 ## [2.0.0] - 2026-12-07
 
 ### 新增

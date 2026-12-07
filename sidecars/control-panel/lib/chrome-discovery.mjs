@@ -85,7 +85,11 @@ export function createChromeTabDiscovery({ connectSocket = connectCdpWebSocket }
           return { state: 'connected', targets };
         }
       } catch {}
-      if (session === active) disconnect();
+      if (session === active) {
+        // A failed query can leave an approved WebSocket open for the next refresh.
+        if (!active.client.closed) return { state: 'unavailable', targets: [] };
+        disconnect();
+      }
       return probeChromeHttp(endpoint);
     },
 

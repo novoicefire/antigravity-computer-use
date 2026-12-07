@@ -50,7 +50,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
 
   return function ComputerUseManagementPage() {
     const [tab, setTab] = R.useState('settings');
-    const [version, setVersion] = R.useState('2.0.0');
+    const [version, setVersion] = R.useState('2.0.1');
     const [cdpConnected, setCdpConnected] = R.useState(false);
     const [settings, setSettings] = R.useState(() => getInitialSettings());
     const [doctor, setDoctor] = R.useState(null);
@@ -197,7 +197,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
     const chromeHint = chromeConnecting ? '請切換到 Chrome，並在提示視窗選擇「允許」。'
       : canConnectChrome ? 'Chrome 已啟用遠端偵錯。請先授權連線，以讀取開啟中的分頁。'
       : chromeState === 'not-enabled' ? '請確認 Chrome 已開啟，並在 chrome://inspect/#remote-debugging 啟用遠端偵錯。'
-      : chromeState === 'unavailable' ? '無法連上 Chrome 偵錯埠。請確認 Chrome 仍在執行，再按重新整理。'
+      : chromeState === 'unavailable' ? '暫時無法讀取 Chrome 分頁。請確認 Chrome 仍在執行，再按重新整理。'
       : '';
 
     const q = search.trim().toLowerCase();

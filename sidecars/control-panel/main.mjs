@@ -21,9 +21,9 @@ function readPluginVersion() {
   try {
     const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8')
       .replace(/^\s*\/\/.*$/gm, '');
-    return JSON.parse(raw).version || '2.0.0';
+    return JSON.parse(raw).version || '2.0.1';
   } catch {
-    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.0.0';
+    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.0.1';
   }
 }
 

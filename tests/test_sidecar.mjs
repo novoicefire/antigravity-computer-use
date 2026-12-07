@@ -134,7 +134,7 @@ test('cdp-host extracts declared symbols and builds modular v2 bundle cleanly', 
     declaredNames: names,
     settings: DEFAULT_SETTINGS,
     panelUrl: 'http://127.0.0.1:9999/',
-    version: '2.0.0',
+    version: '2.0.1',
   });
   assert.match(bundle, /function resolveComputerUseBindings/);
   assert.match(bundle, /function createComputerUsePage/);
@@ -348,11 +348,13 @@ test('Chrome approval mode only opens a socket on request and then returns live 
   const endpoint = { port: server.address().port, wsPath: '/devtools/browser' };
   let opens = 0;
   let authorize;
+  let chromeResponds = true;
   const client = {
     closed: false,
     close() { this.closed = true; },
     async send(method) {
       assert.equal(method, 'Target.getTargets');
+      if (!chromeResponds) throw new Error('Target.getTargets timed out');
       return { targetInfos: [
         { targetId: 'open-page', type: 'page', url: 'https://example.com/', title: 'Example' },
         { targetId: 'other-target', type: 'worker' },
@@ -382,7 +384,17 @@ test('Chrome approval mode only opens a socket on request and then returns live 
   const approved = await discovery.list(endpoint);
   assert.equal(approved.state, 'connected');
   assert.deepEqual(approved.targets.map(target => target.id), ['open-page']);
+
+  chromeResponds = false;
+  assert.deepEqual(await discovery.list(endpoint), { state: 'unavailable', targets: [] });
+  assert.equal(client.closed, false);
+
+  chromeResponds = true;
+  const recovered = await discovery.list(endpoint);
+  assert.equal(recovered.state, 'connected');
+  assert.deepEqual(recovered.targets.map(target => target.id), ['open-page']);
   assert.equal(opens, 1);
+
   discovery.disconnect();
   assert.equal(client.closed, true);
   assert.equal((await discovery.list(endpoint)).state, 'approval-required');
@@ -426,7 +438,7 @@ test('health check recognizes Chrome with and without HTTP tab discovery', async
   body = 'not a Chrome endpoint';
   const unreachable = await report();
   assert.equal(unreachable.level, 'warn');
-  assert.match(unreachable.detail, /端點無法使用/);
+  assert.match(unreachable.detail, /暫時無法讀取分頁/);
 
   status = 200;
   body = JSON.stringify([{ type: 'page' }, { type: 'worker' }]);

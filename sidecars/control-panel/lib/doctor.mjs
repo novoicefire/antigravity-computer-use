@@ -98,7 +98,7 @@ export async function runHealthChecks({ env = process.env, home = homedir(), cdp
       chromeCheck.level = 'pass';
       chromeCheck.detail = `已啟用 (Port ${port})。請在「即時目標」選擇「連線 Chrome」，並在 Chrome 允許。`;
     } else {
-      chromeCheck.detail = `已找到 Chrome 偵錯埠設定 (Port ${port})，但端點無法使用。請在 Chrome 檢查遠端偵錯狀態。`;
+      chromeCheck.detail = `已找到 Chrome 偵錯埠設定 (Port ${port})，但暫時無法讀取分頁。請確認 Chrome 仍在執行後重新健檢。`;
     }
   }
   checks.push(chromeCheck);
