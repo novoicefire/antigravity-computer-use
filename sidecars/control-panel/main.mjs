@@ -1,0 +1,234 @@
+// Computer Use Sidecar 主程式：啟動設定熱載入層、本機 Web UI 設定面板 HTTP 服務、
+// Antigravity 捷徑除錯埠自動修補與 CDP 原生 @ 注入宿主。
+
+import { timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSettingsStore, getPluginDataDir, triggerGlowPreview } from './lib/settings.mjs';
+import { getManualLaunchCommand, patchAntigravityShortcuts } from './lib/launcher.mjs';
+import { listLiveTargets, readChromeCdpEndpoint } from './lib/targets.mjs';
+import { createChromeTabDiscovery } from './lib/chrome-discovery.mjs';
+import { PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './lib/doctor.mjs';
+import { startCdpNativeHost } from './lib/cdp-host.mjs';
+
+const THIS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
+const PANEL_HTML_PATH = join(THIS_DIR, 'ui', 'panel.html');
+
+function readPluginVersion() {
+  try {
+    const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8')
+      .replace(/^\s*\/\/.*$/gm, '');
+    return JSON.parse(raw).version || '2.0.0';
+  } catch {
+    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.0.0';
+  }
+}
+
+function loadPreloadJs(env = process.env) {
+  const candidates = [
+    env.ANTIGRAVITY_APP_DATA_DIR && join(env.ANTIGRAVITY_APP_DATA_DIR, 'lib', 'node_modules', 'sidecar_sdk', 'preload.js'),
+    join(homedir(), '.gemini', 'antigravity', 'lib', 'node_modules', 'sidecar_sdk', 'preload.js'),
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (existsSync(p)) {
+      try { return readFileSync(p, 'utf8'); } catch {}
+    }
+  }
+  return '';
+}
+
+function readJsonBody(req, maxBytes = 64 * 1024) {
+  return new Promise((resolvePromise, reject) => {
+    let raw = '';
+    req.on('data', chunk => {
+      raw += chunk;
+      if (raw.length > maxBytes) {
+        reject(new Error('請求內容過大'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      if (!raw.trim()) {
+        resolvePromise({});
+        return;
+      }
+      try {
+        resolvePromise(JSON.parse(raw));
+      } catch {
+        reject(new Error('JSON 格式無效'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(data));
+}
+
+export async function startControlPanelSidecar({ env = process.env, dataDir = getPluginDataDir() } = {}) {
+  const version = readPluginVersion();
+  const port = Number(env.ANTIGRAVITY_SIDECAR_WEB_PORT || 0);
+  const cleanToken = String(env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '').trim();
+  const preloadJs = loadPreloadJs(env);
+  const settingsStore = createSettingsStore({ dataDir });
+  const chromeDiscovery = createChromeTabDiscovery();
+
+  // 啟動時依設定自動檢查並補齊 Antigravity 捷徑的 --remote-debugging-port=0
+  if (settingsStore.get().autoPatchShortcut) {
+    setTimeout(() => {
+      void patchAntigravityShortcuts({ env, dataDir }).catch(() => {});
+    }, 300).unref?.();
+  }
+
+  const getPanelUrl = () => {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return '';
+    return `http://127.0.0.1:${port}/${cleanToken ? `?token=${encodeURIComponent(cleanToken)}` : ''}`;
+  };
+
+  const cdpHost = startCdpNativeHost({
+    settingsStore,
+    dataDir,
+    getPanelUrl,
+    env,
+    chromeDiscovery,
+  });
+
+  const authorized = (req, url) => {
+    if (url.pathname === '/preload.js' || url.pathname === '/') return true;
+    if (!cleanToken) return true;
+    const rawHeader = req.headers['x-sidecar-token'];
+    const provided = String((Array.isArray(rawHeader) ? rawHeader[0] : rawHeader) || url.searchParams.get('token') || '');
+    const a = Buffer.from(provided, 'utf8');
+    const b = Buffer.from(cleanToken, 'utf8');
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+
+  let server = null;
+  if (Number.isInteger(port) && port >= 1 && port <= 65535) {
+    server = createServer(async (req, res) => {
+      const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
+      if (!authorized(req, url)) {
+        sendJson(res, 401, { ok: false, error: 'unauthorized' });
+        return;
+      }
+
+      try {
+        if (req.method === 'GET' && url.pathname === '/preload.js') {
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+          res.end(preloadJs);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/') {
+          const html = readFileSync(PANEL_HTML_PATH, 'utf8');
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(html);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/state') {
+          sendJson(res, 200, {
+            ok: true,
+            version,
+            settings: settingsStore.get(),
+            cdp: cdpHost.getStatus(),
+            manualCommand: getManualLaunchCommand({ env }),
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/settings') {
+          const body = await readJsonBody(req);
+          const next = settingsStore.update(body);
+          sendJson(res, 200, { ok: true, settings: next });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/settings/reset') {
+          const next = settingsStore.reset();
+          sendJson(res, 200, { ok: true, settings: next });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/glow/preview') {
+          const body = await readJsonBody(req);
+          const cur = settingsStore.get();
+          const signal = triggerGlowPreview({
+            color: body.color ?? cur.glowColor,
+            holdSec: body.holdSec ?? cur.glowHoldSec,
+            hwnd: Number(body.hwnd || 0),
+            dataDir,
+          });
+          sendJson(res, 200, { ok: true, signal });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/doctor') {
+          const report = await runHealthChecks({ env, chromeDiscovery, cdpConnected: cdpHost.getStatus().connected });
+          sendJson(res, 200, { ok: true, report });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/launcher/patch') {
+          const result = await patchAntigravityShortcuts({ env, dataDir });
+          sendJson(res, 200, { ok: result.ok, result, manualCommand: getManualLaunchCommand({ env }) });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/update') {
+          const body = await readJsonBody(req);
+          const result = runPluginUpdate({ upgradeDriver: Boolean(body.upgradeDriver) });
+          sendJson(res, 200, { ok: result.ok, result });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/targets') {
+          const cur = settingsStore.get();
+          const includeWindows = url.searchParams.has('windows')
+            ? url.searchParams.get('windows') !== '0'
+            : cur.mentionShowDesktopWindows;
+          const data = await listLiveTargets({ includeDesktopWindows: includeWindows, env, chromeDiscovery });
+          sendJson(res, 200, { ok: true, data });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/targets/connect-chrome') {
+          await chromeDiscovery.connect(readChromeCdpEndpoint({ env }));
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/targets/attach') {
+          const body = await readJsonBody(req);
+          const result = await cdpHost.attachTargetToActiveComposer(body.target);
+          sendJson(res, 200, result);
+          return;
+        }
+
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: err?.message || String(err) });
+      }
+    });
+
+    await new Promise((resolvePromise, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', () => resolvePromise());
+    });
+  }
+
+  const shutdown = () => {
+    chromeDiscovery.disconnect();
+    cdpHost.stop();
+    if (server) {
+      try { server.close(); } catch {}
+    }
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+
+  return { shutdown, cdpHost, settingsStore };
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(import.meta.url)).toLowerCase();
+if (isMain) {
+  void startControlPanelSidecar();
+}

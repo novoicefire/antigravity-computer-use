@@ -1,4 +1,4 @@
-# Computer Use 外掛 GitHub Actions CI：於 Windows 環境自動執行 pytest 與 unittest 測試套件
+# 在 Windows 執行 pytest、unittest 與 Node.js Sidecar 測試
 name: Tests
 
 on:
@@ -28,3 +28,13 @@ jobs:
 
       - name: Verify stdlib unittest compatibility
         run: python -m unittest discover -s tests -v
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Sidecar Node.js tests and syntax check
+        run: |
+          node --check sidecars/control-panel/lib/native-injector.js
+          node --test tests/test_sidecar.mjs

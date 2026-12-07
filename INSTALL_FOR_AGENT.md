@@ -30,7 +30,9 @@ Check whether `%LOCALAPPDATA%\Google\Chrome\User Data\DevToolsActivePort` exists
   Instruct the user to complete this 5-second one-time setting in their regular Chrome browser (Chrome 144+):
   1. Open a new tab and navigate to `chrome://inspect/#remote-debugging`
   2. Check **Enable remote debugging** (允許遠端偵錯)
-  3. Keep Chrome open and tell you when done.
+  3. Keep Chrome open.
+
+In Antigravity, open **Computer Use → Live Targets → Connect Chrome** and have the user approve the connection in Chrome.
 
 ## Step 3: Activate & Verify Inside Antigravity
 1. Tell the user the plugin is installed at `%USERPROFILE%\.gemini\config\plugins\computer-use` and link them to `[computer-use](customization://computer-use)` (if newly installed, they may need to reload/restart Antigravity once so the new MCP servers `cua-driver` and `chrome-devtools` start).

@@ -37,11 +37,15 @@ class IsolatedProxyTestCase(unittest.TestCase):
             os.environ,
             {
                 "LOCALAPPDATA": self._tmpdir.name,
+                "CUA_PLUGIN_DATA_DIR": os.path.join(self._tmpdir.name, "plugin_data"),
                 "CUA_AUTO_UPDATE": "false",
             },
             clear=False,
         )
         self._env_patch.start()
+        proxy_mod._SHARED_SETTINGS_CACHE.update({"mtime": -1.0, "data": {}, "path": ""})
+        proxy_mod._RUNTIME_STATE_CACHE.update({"mtime": -1.0, "data": {}, "path": ""})
+        proxy_mod._LAST_PREVIEW_NONCE = ""
 
         # 避免測試啟動背景 Win32 視窗執行緒
         self._overlay_patch = mock.patch.object(proxy_mod, "WindowGlowOverlay")
@@ -63,70 +67,86 @@ class IsolatedProxyTestCase(unittest.TestCase):
 
 
 class TestMcpToolAnnotationsAndResources(IsolatedProxyTestCase):
-    """驗證所有虛擬 MCP 工具的行為標註 (ToolAnnotations)、Schema 與 UI 資源格式。"""
+    """驗證 v2.0 統一 Sidecar 面板契約：MCP 不再重複註冊 Chrome Tabs 虛擬工具與 UI 資源。"""
 
-    def test_all_virtual_tools_declare_complete_annotations(self) -> None:
-        descriptors = self.proxy._virtual_tools_descriptors()
-        by_name = {d["name"]: d for d in descriptors}
+    def test_virtual_mcp_app_tools_and_resources_retired(self) -> None:
+        self.assertEqual(self.proxy._virtual_tools_descriptors(), [])
 
-        expected_annotations = {
-            "open_chrome_tabs_picker": {
-                "readOnlyHint": True,
-                "destructiveHint": False,
-                "idempotentHint": True,
-                "openWorldHint": True,
-            },
-            "refresh_chrome_tabs_app": {
-                "readOnlyHint": True,
-                "destructiveHint": False,
-                "idempotentHint": True,
-                "openWorldHint": True,
-            },
-            "poll_chrome_tabs_app": {
-                "readOnlyHint": True,
-                "destructiveHint": False,
-                "idempotentHint": True,
-                "openWorldHint": True,
-            },
-            "set_chrome_tabs_prefs_app": {
-                "readOnlyHint": False,
-                "destructiveHint": False,
-                "idempotentHint": True,
-                "openWorldHint": False,
-            },
-        }
-
-        self.assertEqual(set(by_name.keys()), set(expected_annotations.keys()))
-
-        for name, expected in expected_annotations.items():
-            tool = by_name[name]
-            self.assertIn("annotations", tool, f"Missing annotations on {name}")
-            self.assertEqual(tool["annotations"], expected, f"Unexpected annotations on {name}")
-            for hint_key, hint_val in tool["annotations"].items():
-                self.assertIsInstance(hint_val, bool, f"{name}.annotations.{hint_key} must be bool")
-            self.assertEqual(tool["inputSchema"]["type"], "object")
-            self.assertIs(tool["inputSchema"]["additionalProperties"], False)
-
-    def test_resources_list_and_read_contract(self) -> None:
         self.proxy._handle_resources_list(req_id=10)
         self.assertEqual(len(self.sent_messages), 1)
         msg = self.sent_messages.pop()
         self.assertEqual(msg["jsonrpc"], "2.0")
         self.assertEqual(msg["id"], 10)
-        resources = msg["result"]["resources"]
-        self.assertEqual(len(resources), 1)
-        res = resources[0]
-        self.assertEqual(res["uri"], proxy_mod.CHROME_TABS_UI_URI)
-        self.assertEqual(res["mimeType"], "text/html;profile=mcp-app")
-        self.assertIs(res["_meta"]["ui"]["prefersBorder"], False)
+        self.assertEqual(msg["result"]["resources"], [])
 
-        self.proxy._handle_resources_read(req_id=11, uri=proxy_mod.CHROME_TABS_UI_URI)
-        self.assertEqual(len(self.sent_messages), 1)
-        read_msg = self.sent_messages.pop()
-        contents = read_msg["result"]["contents"]
-        self.assertEqual(len(contents), 1)
-        self.assertEqual(contents[0]["mimeType"], "text/html;profile=mcp-app")
-        self.assertIn("<!DOCTYPE html>", contents[0]["text"])
+
+class TestSharedSettingsHotReloadAndFallback(IsolatedProxyTestCase):
+    """驗證 settings.json 即時熱載入、光暈測試預覽信號與零汙染 rules/ 降級切換邏輯。"""
+
+    def _write_plugin_json(self, filename: str, payload: dict) -> str:
+        data_dir = proxy_mod.get_shared_plugin_data_dir()
+        os.makedirs(data_dir, exist_ok=True)
+        path = os.path.join(data_dir, filename)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+        return path
+
+    def test_settings_json_hot_reloads_color_hold_and_flags(self) -> None:
+        self._write_plugin_json(
+            "settings.json",
+            {
+                "glowEnabled": False,
+                "glowColor": "#34D399",
+                "glowHoldSec": 6.5,
+                "excludeFromCapture": True,
+                "autoUpdateEnabled": False,
+            },
+        )
+        self.assertFalse(proxy_mod.is_glow_enabled())
+        self.assertEqual(proxy_mod.resolve_cua_cursor_color("agy-cursor"), (0x34, 0xD3, 0x99))
+        self.assertEqual(proxy_mod.get_glow_hold_sec(), 6.5)
+        self.assertTrue(proxy_mod.is_exclude_from_capture())
+        self.assertEqual(proxy_mod.run_safe_auto_update(self._tmpdir.name, force=True)["status"], "disabled")
+
+    def test_legacy_rules_sync_disabled_and_cleaned_when_sidecar_cdp_active(self) -> None:
+        os.makedirs(self.proxy._rules_dir, exist_ok=True)
+        stale_file = os.path.join(self.proxy._rules_dir, "chrome-tab-1-old.md")
+        with open(stale_file, "w", encoding="utf-8") as f:
+            f.write("stale")
+
+        self._write_plugin_json("settings.json", {"mentionMenuEnabled": True, "legacyRulesFallback": True})
+        self._write_plugin_json(
+            "sidecar-runtime.json",
+            {"cdpConnected": True, "updatedAt": int(time.time() * 1000)},
+        )
+
+        self.assertFalse(proxy_mod.should_sync_legacy_chrome_tab_rules())
+        synced = self.proxy._sync_chrome_tab_rules([{"title": "GitHub", "url": "https://github.com"}])
+        self.assertEqual(synced, 0)
+        self.assertFalse(os.path.exists(stale_file))
+
+    def test_legacy_rules_sync_falls_back_when_cdp_disconnected(self) -> None:
+        self._write_plugin_json("settings.json", {"mentionMenuEnabled": True, "legacyRulesFallback": True})
+        self._write_plugin_json(
+            "sidecar-runtime.json",
+            {"cdpConnected": False, "updatedAt": int(time.time() * 1000)},
+        )
+        self.assertTrue(proxy_mod.should_sync_legacy_chrome_tab_rules())
+        synced = self.proxy._sync_chrome_tab_rules(
+            [{"title": "GitHub", "url": "https://github.com", "target_id": "t1", "tab_id": "b1", "viewing": True}]
+        )
+        self.assertEqual(synced, 2)
+        self.assertTrue(os.path.isfile(os.path.join(self.proxy._rules_dir, "chrome-tab-current.md")))
+
+    def test_glow_preview_signal_consumed_once(self) -> None:
+        self._write_plugin_json(
+            "glow-preview-trigger.json",
+            {"nonce": "n-1", "requestedAt": int(time.time() * 1000), "color": "#F59E0B", "holdSec": 2.0},
+        )
+        sig1 = proxy_mod.consume_glow_preview_signal()
+        self.assertIsNotNone(sig1)
+        self.assertEqual(sig1["color"], "#F59E0B")
+        self.assertIsNone(proxy_mod.consume_glow_preview_signal())
 
 
 class TestVirtualToolHandlers(IsolatedProxyTestCase):

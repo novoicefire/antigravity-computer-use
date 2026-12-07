@@ -1,0 +1,530 @@
+// 即時目標查詢與按需參照檔產生模組：同時查詢本機 Chrome 分頁（CDP）與 Windows 桌面視窗，
+// 並於使用者點選時在 plugin_data/computer-use/targets/ 按需寫入精簡目標檔供原生 File Mention 使用。
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { probeChromeHttp } from './chrome-discovery.mjs';
+import { readChromeFavicons } from './chrome-favicons.mjs';
+import { getPluginDataDir } from './settings.mjs';
+
+const TARGETS_MAX_FILES = 40;
+const TARGETS_TTL_MS = 24 * 60 * 60 * 1000;
+
+const SKIP_WINDOW_CLASSES = new Set([
+  'cua.targetwindowglowborder',
+  'cua.agentcursoroverlay',
+  'progman',
+  'workerw',
+  'shell_traywnd',
+  'shell_secondarytraywnd',
+  'windows.ui.core.corewindow',
+  'applicationframewindow',
+]);
+
+const SKIP_PROCESS_NAMES = new Set([
+  'textinputhost',
+  'shellexperiencehost',
+  'startmenuexperiencehost',
+  'searchhost',
+  'lockapp',
+  'systemsettings',
+  'antigravity',
+]);
+
+export function findChromeDevToolsPortFile({ env = process.env, home = homedir() } = {}) {
+  const localApp = env.LOCALAPPDATA || join(home, 'AppData', 'Local');
+  const candidates = [
+    join(localApp, 'Google', 'Chrome', 'User Data', 'DevToolsActivePort'),
+    join(localApp, 'Google', 'Chrome Beta', 'User Data', 'DevToolsActivePort'),
+    join(localApp, 'Microsoft', 'Edge', 'User Data', 'DevToolsActivePort'),
+  ];
+  for (const filePath of candidates) {
+    if (existsSync(filePath)) return filePath;
+  }
+  return '';
+}
+
+export function readChromeCdpEndpoint(options = {}) {
+  const portFile = findChromeDevToolsPortFile(options);
+  if (!portFile) return null;
+  try {
+    const lines = readFileSync(portFile, 'utf8')
+      .split(/\r?\n/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const port = Number(lines[0]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    return { port, wsPath: lines[1] || '', portFile };
+  } catch {
+    return null;
+  }
+}
+
+export function readTabBindingsCache({ env = process.env, home = homedir() } = {}) {
+  const localApp = env.LOCALAPPDATA || join(home, '.gemini');
+  const cachePath = join(localApp, 'antigravity-computer-use', 'tab_bindings_cache.json');
+  try {
+    if (!existsSync(cachePath)) return { tabs: [] };
+    const parsed = JSON.parse(readFileSync(cachePath, 'utf8'));
+    if (Array.isArray(parsed?.tabs)) return parsed;
+    if (Array.isArray(parsed)) return { tabs: parsed };
+  } catch {}
+  return { tabs: [] };
+}
+
+export function safeDomain(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname || parsed.protocol.replace(/:$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function makeTargetSlug(prefix, label, fallback = 'target') {
+  const cleaned = String(label || '')
+    .toLowerCase()
+    .replace(/https?:\/\//g, '')
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 42);
+  return `${prefix}-${cleaned || fallback}`.replace(/-+/g, '-');
+}
+
+function normalizeTitleForMatch(title) {
+  return String(title || '')
+    .replace(/\s*[-–—]\s*(?:Google Chrome|Microsoft\s*Edge).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function enumerateWindowsDesktopWindows({ includeBrowsers = false, includeIcons = true } = {}) {
+  if (process.platform !== 'win32') return { windows: [], activeChromeTitles: new Set(), activeChromeWindows: [] };
+
+  const psScript = `
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+public class CuWinEnum {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeout(
+    IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr hwnd, int index);
+  [DllImport("user32.dll", EntryPoint = "GetClassLongW")] static extern uint GetClassLong(IntPtr hwnd, int index);
+
+  static IntPtr ClassIcon(IntPtr hwnd, int index) {
+    return IntPtr.Size == 8 ? GetClassLongPtr(hwnd, index) : new IntPtr(unchecked((int)GetClassLong(hwnd, index)));
+  }
+
+  static IntPtr WindowIcon(IntPtr hwnd) {
+    const uint WM_GETICON = 0x007F;
+    const uint SMTO_ABORTIFHUNG_OR_EXIT = 0x0022;
+    IntPtr icon;
+    if (SendMessageTimeout(hwnd, WM_GETICON, UIntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG_OR_EXIT, 40, out icon) != IntPtr.Zero) {
+      if (icon != IntPtr.Zero) return icon;
+      if (SendMessageTimeout(hwnd, WM_GETICON, new UIntPtr(1), IntPtr.Zero, SMTO_ABORTIFHUNG_OR_EXIT, 40, out icon) != IntPtr.Zero && icon != IntPtr.Zero) return icon;
+    }
+    icon = ClassIcon(hwnd, -34); // GCLP_HICONSM
+    return icon != IntPtr.Zero ? icon : ClassIcon(hwnd, -14); // GCLP_HICON
+  }
+
+  static string EncodeIcon(Icon icon) {
+    if (icon == null) return "";
+    using (var image = icon.ToBitmap())
+    using (var stream = new MemoryStream()) {
+      image.Save(stream, ImageFormat.Png);
+      return "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+    }
+  }
+
+  public static string IconUrl(IntPtr hwnd, string executable) {
+    try {
+      var handle = WindowIcon(hwnd);
+      if (handle != IntPtr.Zero) {
+        // The HWND or window class owns this handle. FromHandle does not take ownership.
+        using (var icon = Icon.FromHandle(handle)) return EncodeIcon(icon);
+      }
+    } catch {}
+    if (!string.IsNullOrEmpty(executable)) {
+      try {
+        using (var icon = Icon.ExtractAssociatedIcon(executable)) return EncodeIcon(icon);
+      } catch {}
+    }
+    return "";
+  }
+
+  public static List<object> List() {
+    var list = new List<object>();
+    IntPtr fg = GetForegroundWindow();
+    EnumWindows((hWnd, lParam) => {
+      if (!IsWindowVisible(hWnd)) return true;
+      int cloaked = 0;
+      DwmGetWindowAttribute(hWnd, 14, out cloaked, 4);
+      if (cloaked != 0) return true;
+      int exStyle = GetWindowLong(hWnd, -20);
+      if ((exStyle & 0x00000080) != 0) return true; // WS_EX_TOOLWINDOW
+      var sb = new StringBuilder(512);
+      int len = GetWindowText(hWnd, sb, sb.Capacity);
+      if (len <= 0) return true;
+      var cls = new StringBuilder(128);
+      GetClassName(hWnd, cls, cls.Capacity);
+      uint pid = 0;
+      GetWindowThreadProcessId(hWnd, out pid);
+      list.Add(new {
+        hwnd = hWnd.ToInt64(),
+        pid = (int)pid,
+        title = sb.ToString(),
+        className = cls.ToString(),
+        minimized = IsIconic(hWnd),
+        foreground = (hWnd == fg)
+      });
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
+}
+"@
+$procMap = @{}
+Get-Process | ForEach-Object { $procMap[$_.Id] = $_ }
+$skipProcesses = $env:CU_ICON_SKIP_PROCESSES -split ','
+$skipClasses = $env:CU_ICON_SKIP_CLASSES -split ','
+$items = [CuWinEnum]::List() | ForEach-Object {
+  $app = $procMap[$_.pid]
+  $pn = if ($app) { $app.ProcessName } else { "" }
+  $iconUrl = ""
+  if ($env:CU_INCLUDE_WINDOW_ICONS -eq '1' -and $pn -notin $skipProcesses -and $_.className -notin $skipClasses) {
+    $iconUrl = [CuWinEnum]::IconUrl([IntPtr]$_.hwnd, $app.Path)
+  }
+  [PSCustomObject]@{
+    hwnd = $_.hwnd
+    pid = $_.pid
+    processName = $pn
+    iconUrl = $iconUrl
+    title = $_.title
+    className = $_.className
+    minimized = $_.minimized
+    foreground = $_.foreground
+  }
+}
+$items | ConvertTo-Json -Compress -Depth 3
+`;
+
+  try {
+    const res = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 4000,
+      env: {
+        ...process.env,
+        CU_INCLUDE_WINDOW_ICONS: includeIcons ? '1' : '0',
+        CU_ICON_SKIP_PROCESSES: [...SKIP_PROCESS_NAMES, ...(includeBrowsers ? [] : ['chrome', 'msedge'])].join(','),
+        CU_ICON_SKIP_CLASSES: [...SKIP_WINDOW_CLASSES].join(','),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (res.error || res.status !== 0 || !res.stdout?.trim()) {
+      return { windows: [], activeChromeTitles: new Set(), activeChromeWindows: [] };
+    }
+    const raw = JSON.parse(res.stdout.trim());
+    const rows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const activeChromeTitles = new Set();
+    const activeChromeWindows = [];
+    const windows = [];
+
+    for (const row of rows) {
+      const cls = String(row.className || '').toLowerCase();
+      const proc = String(row.processName || '').toLowerCase();
+      const title = String(row.title || '').trim();
+      if (!title || SKIP_WINDOW_CLASSES.has(cls)) continue;
+
+      const isBrowserProc = proc === 'chrome' || proc === 'msedge';
+      if (isBrowserProc) {
+        const cleanTitle = normalizeTitleForMatch(title);
+        if (cleanTitle) activeChromeTitles.add(cleanTitle);
+        activeChromeWindows.push({
+          hwnd: Number(row.hwnd),
+          pid: Number(row.pid),
+          title,
+          cleanTitle,
+          foreground: Boolean(row.foreground),
+          minimized: Boolean(row.minimized),
+        });
+        if (!includeBrowsers) continue;
+      }
+
+      if (SKIP_PROCESS_NAMES.has(proc)) continue;
+      if (title === 'Program Manager' || title === 'Default IME') continue;
+
+      windows.push({
+        kind: 'window',
+        id: `win-${row.hwnd}`,
+        hwnd: Number(row.hwnd),
+        window_id: String(row.hwnd),
+        pid: Number(row.pid),
+        processName: String(row.processName || 'app'),
+        iconUrl: String(row.iconUrl || ''),
+        title,
+        minimized: Boolean(row.minimized),
+        foreground: Boolean(row.foreground),
+      });
+    }
+
+    return { windows, activeChromeTitles, activeChromeWindows };
+  } catch {
+    return { windows: [], activeChromeTitles: new Set(), activeChromeWindows: [] };
+  }
+}
+
+export async function fetchChromeTabs({ env = process.env, home = homedir(), activeChromeTitles = null, activeChromeWindows = [], chromeDiscovery } = {}) {
+  const endpoint = readChromeCdpEndpoint({ env, home });
+  const cache = readTabBindingsCache({ env, home });
+  const cacheByUrl = new Map();
+  const cacheByTitle = new Map();
+  for (const item of cache.tabs || []) {
+    if (item?.url) cacheByUrl.set(item.url, item);
+    if (item?.title) cacheByTitle.set(String(item.title).trim().toLowerCase(), item);
+  }
+
+  const { state, targets: rawTargets } = await (chromeDiscovery?.list(endpoint) ?? probeChromeHttp(endpoint));
+  const cdpReachable = state === 'connected';
+
+  const tabs = [];
+  if (cdpReachable) {
+    let idx = 0;
+    for (const item of rawTargets) {
+      if (item?.type !== 'page') continue;
+      const url = String(item.url || '').trim();
+      if (!url || url.startsWith('devtools://') || url.startsWith('chrome-extension://')) continue;
+      idx += 1;
+      const title = String(item.title || '未命名分頁').trim();
+      const cached = cacheByUrl.get(url) || cacheByTitle.get(title.toLowerCase()) || {};
+      const normTitle = normalizeTitleForMatch(title);
+      const viewing = Boolean(
+        activeChromeTitles &&
+          normTitle &&
+          [...activeChromeTitles].some(ct => ct === normTitle || ct.includes(normTitle) || normTitle.includes(ct))
+      );
+      const matchedWin =
+        activeChromeWindows.find(w => w.cleanTitle && (w.cleanTitle === normTitle || w.cleanTitle.includes(normTitle))) ||
+        activeChromeWindows[0] ||
+        null;
+
+      tabs.push({
+        kind: 'chrome-tab',
+        id: `tab-${item.id || idx}`,
+        index: idx,
+        title,
+        url,
+        domain: safeDomain(url),
+        faviconUrl: String(item.faviconUrl || cached.faviconUrl || cached.favicon || ''),
+        cdpTargetId: String(item.id || ''),
+        target_id: String(cached.target_id || ''),
+        tab_id: String(cached.tab_id || item.id || ''),
+        pid: cached.pid || matchedWin?.pid || null,
+        window_id: cached.window_id || (matchedWin ? String(matchedWin.hwnd) : ''),
+        viewing,
+      });
+    }
+  } else if (Array.isArray(cache.tabs) && cache.tabs.length > 0) {
+    // 若 Chrome CDP 暫不可讀，優雅退回 proxy 寫入的 tab_bindings_cache.json
+    cache.tabs.forEach((cached, i) => {
+      const url = String(cached.url || '').trim();
+      const title = String(cached.title || '未命名分頁').trim();
+      tabs.push({
+        kind: 'chrome-tab',
+        id: `tab-${cached.tab_id || i + 1}`,
+        index: i + 1,
+        title,
+        url,
+        domain: safeDomain(url),
+        faviconUrl: String(cached.faviconUrl || cached.favicon || ''),
+        cdpTargetId: '',
+        target_id: String(cached.target_id || ''),
+        tab_id: String(cached.tab_id || ''),
+        pid: cached.pid || null,
+        window_id: String(cached.window_id || ''),
+        viewing: Boolean(cached.viewing),
+      });
+    });
+  }
+
+  if (cdpReachable) {
+    const icons = await readChromeFavicons(endpoint, tabs.map(tab => tab.url));
+    for (const tab of tabs) {
+      tab.faviconUrl = icons.get(tab.url) || tab.faviconUrl;
+    }
+  }
+
+  // 將目前瀏覽中的分頁排序至最前
+  tabs.sort((a, b) => Number(Boolean(b.viewing)) - Number(Boolean(a.viewing)) || a.index - b.index);
+  return {
+    cdpReachable,
+    state,
+    port: endpoint?.port || null,
+    tabs,
+  };
+}
+
+export async function listLiveTargets({ includeDesktopWindows = true, env = process.env, home = homedir(), chromeDiscovery } = {}) {
+  const desktop = enumerateWindowsDesktopWindows({ includeIcons: includeDesktopWindows });
+  const chrome = await fetchChromeTabs({
+    env,
+    home,
+    activeChromeTitles: desktop.activeChromeTitles,
+    activeChromeWindows: desktop.activeChromeWindows,
+    chromeDiscovery,
+  });
+  return {
+    updatedAt: Date.now(),
+    chromeCdpReachable: chrome.cdpReachable,
+    chromeState: chrome.state,
+    chromePort: chrome.port,
+    tabs: chrome.tabs,
+    windows: includeDesktopWindows ? desktop.windows : [],
+  };
+}
+
+export async function listMaterializedTargets({
+  includeDesktopWindows = true,
+  dataDir = getPluginDataDir(),
+  env = process.env,
+  home = homedir(),
+  chromeDiscovery,
+} = {}) {
+  const live = await listLiveTargets({ includeDesktopWindows, env, home, chromeDiscovery });
+  const tabs = (live.tabs || []).map(tab => {
+    const mat = materializeTargetFile(tab, { dataDir });
+    return { ...tab, uri: mat.uri, fileName: mat.fileName, fallbackText: mat.fallbackText };
+  });
+  const windows = (live.windows || []).map(win => {
+    const mat = materializeTargetFile(win, { dataDir });
+    return { ...win, uri: mat.uri, fileName: mat.fileName, fallbackText: mat.fallbackText };
+  });
+  return {
+    ...live,
+    tabs,
+    windows,
+  };
+}
+
+export function getTargetsDir(dataDir = getPluginDataDir()) {
+  return join(dataDir, 'targets');
+}
+
+export function cleanupStaleTargetFiles(targetsDir = getTargetsDir(), now = Date.now()) {
+  try {
+    if (!existsSync(targetsDir)) return 0;
+    const files = readdirSync(targetsDir)
+      .filter(name => name.endsWith('.md'))
+      .map(name => {
+        const full = join(targetsDir, name);
+        let mtimeMs = 0;
+        try {
+          mtimeMs = statSync(full).mtimeMs;
+        } catch {}
+        return { name, full, mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    let removed = 0;
+    files.forEach((entry, index) => {
+      if (index >= TARGETS_MAX_FILES || (now - entry.mtimeMs) > TARGETS_TTL_MS) {
+        try {
+          unlinkSync(entry.full);
+          removed += 1;
+        } catch {}
+      }
+    });
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
+export function materializeTargetFile(target, { dataDir = getPluginDataDir() } = {}) {
+  if (!target || typeof target !== 'object') {
+    throw new Error('目標資料無效');
+  }
+  const targetsDir = getTargetsDir(dataDir);
+  mkdirSync(targetsDir, { recursive: true });
+
+  const isTab = target.kind === 'chrome-tab';
+  const idHint = String(target.tab_id || target.cdpTargetId || target.window_id || target.hwnd || '').replace(/[^a-zA-Z0-9]/g, '').slice(-6);
+  const slugBase = isTab
+    ? makeTargetSlug('chrome-tab', `${target.domain || ''}-${target.title || ''}`, 'page')
+    : makeTargetSlug('win', `${target.processName || ''}-${target.title || ''}`, 'window');
+  const slug = idHint ? `${slugBase}-${idHint.toLowerCase()}` : slugBase;
+
+  const fileName = `${slug}.md`;
+  const filePath = join(targetsDir, fileName);
+
+  let content = '';
+  if (isTab) {
+    const lines = [
+      '<!-- Computer Use 按需產生的 Chrome 分頁目標參照（不寫入 ~/.gemini/config/rules） -->',
+      `# Chrome 分頁目標：${target.title || '未命名分頁'}`,
+      '',
+      '請使用 `computer-use` 插件的 `cua-driver` 瀏覽器工具在背景操作以下指定 Chrome 分頁（不要切走使用者目前正在看的分頁，並傳入 `session: "agy-cursor"`）：',
+      `- **分頁標題**：${target.title || '未命名分頁'}`,
+      `- **分頁網址**：${target.url || ''}`,
+      `- **目前瀏覽中**：${target.viewing ? '是' : '否'}`,
+    ];
+    if (target.pid || target.window_id) {
+      lines.push(`- **Chrome 視窗**：\`pid=${target.pid ?? ''}\`, \`window_id=${target.window_id ?? ''}\``);
+    }
+    if (target.target_id || target.tab_id) {
+      lines.push(`- **綁定識別碼**：\`target_id=${target.target_id || ''}\`, \`tab_id=${target.tab_id || ''}\``);
+    }
+    if (target.cdpTargetId) {
+      lines.push(`- **CDP Target ID**：\`${target.cdpTargetId}\``);
+    }
+    lines.push('');
+    content = lines.join('\n');
+  } else {
+    const lines = [
+      '<!-- Computer Use 按需產生的 Windows 桌面視窗目標參照（不寫入 ~/.gemini/config/rules） -->',
+      `# Windows 桌面視窗目標：${target.title || '未命名視窗'}`,
+      '',
+      '請使用 `computer-use` 插件的 `cua-driver` 原生桌面工具在背景操作以下指定視窗（優先使用 `delivery_mode: "background"` 與 `session: "agy-cursor"`，先呼叫 `get_window_state` 取得最新元素快照）：',
+      `- **視窗標題**：${target.title || '未命名視窗'}`,
+      `- **應用程式**：\`${target.processName || ''}\``,
+      `- **視窗識別碼**：\`pid=${target.pid ?? ''}\`, \`window_id=${target.window_id || target.hwnd || ''}\``,
+      `- **最小化狀態**：${target.minimized ? '是' : '否'}`,
+      '',
+    ];
+    content = lines.join('\n');
+  }
+
+  writeFileSync(filePath, content, 'utf8');
+  cleanupStaleTargetFiles(targetsDir);
+
+  return {
+    fileName,
+    filePath,
+    uri: pathToFileURL(filePath).href,
+    fallbackText: isTab
+      ? `@[Chrome: ${target.title || target.domain || '分頁'} | ${target.url || ''}]`
+      : `@[Window: ${target.processName || 'App'} - ${target.title || ''} (pid=${target.pid}, window_id=${target.window_id || target.hwnd})]`,
+  };
+}

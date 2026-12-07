@@ -155,6 +155,15 @@ if (Test-Path (Join-Path $PluginDir ".git")) {
     & git clone --branch $Branch $RepoUrl $PluginDir
 }
 
+# Patch Antigravity shortcuts with --remote-debugging-port=0 for live @ mention & Sidecar integration
+$launcherMjs = Join-Path $PluginDir "sidecars\control-panel\lib\launcher.mjs"
+if ((Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path $launcherMjs)) {
+    Write-Host "Ensuring Antigravity shortcuts include --remote-debugging-port=0..." -ForegroundColor Yellow
+    $js = "import { pathToFileURL } from 'node:url'; const { patchAntigravityShortcuts } = await import(pathToFileURL(process.argv[1]).href); console.log(JSON.stringify(await patchAntigravityShortcuts()));"
+    $patchOut = (& node --input-type=module -e $js -- $launcherMjs 2>&1) -join " "
+    Write-Host "Shortcut patch: $patchOut" -ForegroundColor Gray
+}
+
 # Run doctor
 if (-not $SkipDoctor) {
     $doctorScript = Join-Path $PluginDir "scripts\doctor.ps1"

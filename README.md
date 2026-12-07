@@ -11,8 +11,8 @@
 - **已登入 Chrome 分頁感知（Tab-Aware）背景操作與截圖**：透過 `existing-profile` 與 `--autoConnect` 直接操作你平常已登入的 Chrome（保留所有登入狀態、Cookie、擴充功能），即使你切換去看別的分頁或將其他視窗蓋在 Chrome 上方，AI 仍可在背景點擊、填表並透過 CDP 直接擷取該分頁畫面。
 - **高 DPI 雙向圓角霓虹光暈 ＋ 60 FPS 跨分頁防漏守衛**：代理層 (`bin/cua_window_glow_proxy.py` 與 `bin/cua_devtools_glow_proxy.py`) 自動依螢幕 DPI（支援 2.8K / 4K 200% 縮放與最大化視窗）渲染同色圓角內外光暈（`agy-cursor` → `#4CCCE0`），嚴格釘在目標視窗正上方一層 Z-Order；並以 **60 FPS（`<16ms`）** 即時監控分頁標題，切走或開新分頁瞬間隱藏外框與虛擬游標、切回才浮現（若背景執行時視窗被蓋住，切回目標分頁才開始計算顯示秒數）。
 - **Chrome 遠端桌面（`<canvas>`）與多視窗自動 CDP 救援**：內建零依賴本機 CDP WebSocket 救援通道 (`bin/cua_cdp_rescue.py`)，當多視窗觸發 `heuristic` 唯讀限制或操作 Chrome 遠端桌面等純 `<canvas>` 畫面時，自動無縫切換為背景像素座標點擊／拖曳／滾輪／鍵盤輸入與 `Page.captureScreenshot` 截圖。
-- **聊天框 `@` 直接點選開啟中的網頁**：自動將 Chrome 分頁即時同步為 `trigger: manual` 規則（`~/.gemini/config/rules/chrome-tab-*.md`，未選取時 **0 Token**），輸入 `@current`、`@chrome-tab` 或關鍵字即可指定操作該分頁。
-- **Antigravity 原生側邊欄「Chrome Tabs」面板 (MCP App)**：Geist 極簡黑白灰深淺自適應設計，顯示真實網站 Favicon、**`● 瀏覽中`** 即時標記與 **`[● 即時]`** 零閃爍自動刷新，單擊整列即可綁定分頁至對話框（支援多選與全鍵盤操作）。
+- **聊天框原生 `@` 即時選取 Chrome 分頁與 Windows 桌面視窗**：透過輕量級 Node.js Sidecar ＋ 本機 CDP 注入，輸入 `@` 即時顯示帶真實網站 Favicon 與 **`● 瀏覽中`** 標記的 Chrome 分頁以及開啟中的 Windows 桌面視窗；點選時按需寫入 `plugin_data/computer-use/targets/` 並插入原生 `@` 膠囊標籤（零汙染 `~/.gemini/config/rules/`；無 CDP 時自動降級回 `rules/chrome-tab-*.md` 同步）。
+- **Antigravity 統一「Computer Use 設定與控制台」Sidecar 面板**：Geist 極簡黑白灰深淺自適應介面，整合 **設定（螢光外框顏色／停留秒數／防截圖／一鍵光暈閃爍預覽／`@` 選單開關／自動更新，全面熱載入免重啟 MCP）**、**環境健檢（視覺化 `doctor.ps1` 與一鍵更新／修補捷徑）** 與 **即時目標預覽**；CDP 就緒時另於左側導覽欄提供可開關快捷入口。
 - **檔案下載／上傳無痛處理**：支援透過 `browser_download` / `browser_set_input_files` 繞過檔案總管彈窗直接存取檔案，也支援直接背景操作 Windows 檔案總管與「另存新檔」對話框。
 - **Git 驅動持續更新**：外掛本體就是 Git Repository，支援背景無感自動更新，任何電腦一條指令（或一句話請 Antigravity）即可同步最新功能。
 
@@ -56,22 +56,23 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 2. 勾選 **Enable remote debugging（允許遠端偵錯）**
 3. 確認 Antigravity 的 **Customizations → Plugins** 中 **`Computer Use (Background Desktop & Chrome)`** 已啟用（若是全新安裝，重新載入或重開一次 Antigravity 讓 MCP 啟動即可）。
 
-> 若開啟 Chrome 遠端偵錯時 Chrome 跳出授權提示，按「允許」即可。
+> 從 Computer Use 的「即時目標」選擇「連線 Chrome」，並在 Chrome 的遠端偵錯提示中選擇「允許」。連線中斷後可以從同一處重新連線。
 
 ---
 
 ## 使用教學
 
-### 1. 用 `@` 指定要讓 AI 操作的 Chrome 分頁
-- 開著 Chrome 時，外掛會自動把各分頁同步進聊天框 `@` 選單，並即時維護一個指向當下瀏覽中分頁的 **`@chrome-tab-current`**。
-- 在聊天框輸入 **`@current`**（直接指定目前正在看的網頁）、**`@chrome-tab`** 或網頁關鍵字（如 `@github`、`@youtube`），選中分頁後直接下指令：
+### 1. 用 `@` 即時指定 Chrome 分頁或 Windows 桌面視窗
+- 在聊天框輸入 **`@`** 並選擇 **Computer Use**，或直接輸入 **`@cu:`**，即可選取已連線的 Chrome 分頁和 Windows 桌面視窗。清單會顯示網站圖示、應用程式圖示，以及目前瀏覽中的分頁。
+- 點擊（或以 `Alt + ↑↓` / `Enter`）選取目標後，系統會以 Antigravity 原生 `@` 膠囊標籤插入輸入框，直接下指令即可：
   - 「幫我整理這個分頁的重點並填寫表單，不要搶我滑鼠」
   - 「在背景幫我把這個頁面的 PDF 下載到 `D:\Downloads`」
 
-### 2. 用側邊欄「Chrome Tabs」面板即時檢視與挑選分頁
-- 在 Antigravity 右側面板點擊 **`+` → `Chrome Tabs`**（或在對話中對 AI 說「打開 Chrome Tabs 選擇面板」）。
-- **即時標記與自動刷新**：面板預設開啟 **`[● 即時]`** 自動刷新，你在 Chrome 切換分頁或新開網頁時，面板會自動無閃爍更新並以 **`● 瀏覽中`** 標示目前正查看的網頁；也可隨時點擊 **`[● 即時]`** 切換關閉（設定會自動記憶），並保留右上角**手動重新整理**按鈕。
-- 點擊任一分頁列即可將該網頁綁定至對話框（點擊右側圓圈或 `Ctrl + Click` 支援多選綁定多個分頁）。
+### 2. 用側邊欄「Computer Use」設定與控制台面板
+- 在 Antigravity 右側面板點擊 **`+` → `Computer Use`**（或點擊左側導覽欄的 **Computer Use** 快捷入口）：
+  - **設定**：即時熱調整螢光邊框顏色（`auto`／色票／自訂色碼）、停留秒數、防截圖開關、一鍵測試光暈預覽、`@` 選單與桌面視窗開關、自動更新間隔（修改立即生效，無須重啟 MCP）。
+  - **環境健檢**：檢視 Antigravity CDP、Chrome 遠端偵錯、`cua-driver`、Python/Node 燈號，支援一鍵修補除錯埠捷徑與一鍵更新外掛／升級 `cua-driver`。
+  - **即時目標**：檢視、搜尋及附加 Chrome 分頁與桌面視窗。Chrome 需要授權時，請先點選「連線 Chrome」。
 
 ### 3. 背景操控 Windows 桌面軟體（含拖曳與檔案總管）
 直接對 Antigravity 下指令即可，例如：
@@ -113,9 +114,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\doctor.ps1"
 ```
 
-### 執行自動化測試（免安裝外部套件，亦相容 `pytest`）
+### 執行自動化測試
+
+在專案目錄執行。Sidecar 測試使用 Node.js 22 以上的 LTS 版本。
 ```powershell
-py -3 -m unittest discover -s "$env:USERPROFILE\.gemini\config\plugins\computer-use\tests" -v
+py -3 -m unittest discover -s tests -v
+node --test tests/test_sidecar.mjs
 ```
 
 ---
@@ -143,14 +147,13 @@ py -3 -m unittest discover -s "$env:USERPROFILE\.gemini\config\plugins\computer-
 
 ```text
 antigravity-computer-use/
-├── plugin.json                      # Antigravity 外掛清單與中繼資料 (v1.4.0)
+├── plugin.json                      # Antigravity 外掛清單與版本
 ├── mcp_config.json                  # cua-driver 與 chrome-devtools (雙通道螢光代理) MCP 設定
 ├── bin/
 │   ├── cua_window_glow_proxy.py     # 高 DPI 圓角內外光暈、60 FPS 跨分頁防漏守衛、@ 分頁同步與自癒代理層
 │   ├── cua_cdp_rescue.py            # 純標準庫 CDP WebSocket 救援通道 (<canvas>/遠端桌面座標操控與虛擬游標)
 │   └── cua_devtools_glow_proxy.py   # chrome-devtools MCP 分頁感知圓角光暈與虛擬游標包裝代理
-├── ui/
-│   └── chrome_tabs_picker.html      # Antigravity MCP App 側邊欄分頁選擇器 (Geist 極簡主題 + 即時同步)
+├── sidecars/control-panel/          # 設定、健檢、即時目標與原生 @ 選單
 ├── rules/
 │   └── AGENTS.md                    # 背景優先、Z-Order 鎖定、Qt/LINE 鍵盤與外部動作安全規則
 ├── skills/
@@ -159,7 +162,8 @@ antigravity-computer-use/
 ├── scripts/
 │   ├── install.ps1                  # 一鍵自動安裝腳本
 │   ├── update.ps1                   # 一鍵持續更新腳本
-│   └── doctor.ps1                   # 環境健檢與 Python 模組語法/載入驗證腳本
+│   ├── doctor.ps1                   # 環境健檢與 Python 模組語法/載入驗證腳本
+│   └── uninstall.ps1                # 捷徑還原與外掛資料清理
 ├── INSTALL_FOR_AGENT.md             # 專給其他電腦 Antigravity 執行的自動部署手冊
 ├── CHANGELOG.md                     # 版本異動紀錄
 └── assets/logo.svg                  # 外掛圖示

@@ -111,7 +111,9 @@ $requiredFiles = @(
     "bin\cua_window_glow_proxy.py",
     "bin\cua_cdp_rescue.py",
     "bin\cua_devtools_glow_proxy.py",
-    "ui\chrome_tabs_picker.html",
+    "sidecars\control-panel\sidecar.json",
+    "sidecars\control-panel\main.mjs",
+    "sidecars\control-panel\ui\panel.html",
     "rules\AGENTS.md",
     "skills\computer-use-setup\SKILL.md"
 )
@@ -172,6 +174,16 @@ if (Test-Path $devtoolsPort) {
     Write-Check "PASS" "Chrome Remote Debugging" "DevToolsActivePort found (Chrome --autoConnect & existing-profile ready)."
 } else {
     Write-Check "WARN" "Chrome Remote Debugging" "DevToolsActivePort not found. Open Chrome -> chrome://inspect/#remote-debugging -> Enable remote debugging."
+    $warnCount++
+}
+
+# 8.5 Antigravity CDP Debug Port (for live @ mention & native sidebar entry)
+$agyDevtoolsPort = Join-Path $env:APPDATA "Antigravity\DevToolsActivePort"
+if (Test-Path $agyDevtoolsPort) {
+    $agyPortNum = (Get-Content $agyDevtoolsPort -TotalCount 1 -ErrorAction SilentlyContinue)
+    Write-Check "PASS" "Antigravity CDP Port" "Active on port $agyPortNum (live @ mention picker ready)."
+} else {
+    Write-Check "WARN" "Antigravity CDP Port" "DevToolsActivePort not found yet. Restart Antigravity via patched shortcut to enable live @ picker."
     $warnCount++
 }
 

@@ -1,0 +1,482 @@
+// Computer Use Sidecar 核心模組單元與整合測試（使用 Node.js 內建 node:test，全隔離暫存目錄，不觸碰真實設定與捷徑）。
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Script, runInNewContext } from 'node:vm';
+import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
+
+import {
+  createSettingsStore,
+  DEFAULT_SETTINGS,
+  sanitizeSettingsPatch,
+  triggerGlowPreview,
+  getGlowPreviewSignalPath,
+} from '../sidecars/control-panel/lib/settings.mjs';
+import {
+  listMaterializedTargets,
+  makeTargetSlug,
+  materializeTargetFile,
+  safeDomain,
+} from '../sidecars/control-panel/lib/targets.mjs';
+import {
+  DEBUG_FLAG,
+  injectDebugArg,
+  removeDebugArg,
+} from '../sidecars/control-panel/lib/launcher.mjs';
+import { buildInjectedBundle, extractDeclaredNames, startCdpNativeHost } from '../sidecars/control-panel/lib/cdp-host.mjs';
+import { readChromeFavicons } from '../sidecars/control-panel/lib/chrome-favicons.mjs';
+import { createChromeTabDiscovery } from '../sidecars/control-panel/lib/chrome-discovery.mjs';
+import { startControlPanelSidecar } from '../sidecars/control-panel/main.mjs';
+import { runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      srv.close(() => resolve(addr.port));
+    });
+    srv.on('error', reject);
+  });
+}
+
+test('settings store persists, sanitizes bounds, notifies subscribers, and resets', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-settings-'));
+  try {
+    const store = createSettingsStore({ dataDir: dir });
+    assert.deepEqual(store.get(), DEFAULT_SETTINGS);
+
+    let notified = null;
+    const unsub = store.subscribe(next => { notified = next; });
+    const updated = store.update({
+      glowColor: '34d399',
+      glowHoldSec: 99,
+      autoUpdateIntervalHours: -5,
+      mentionShowDesktopWindows: false,
+    });
+    assert.equal(updated.glowColor, '#34D399');
+    assert.equal(updated.glowHoldSec, 15);
+    assert.equal(updated.autoUpdateIntervalHours, 0);
+    assert.equal(updated.mentionShowDesktopWindows, false);
+    assert.equal(notified.glowColor, '#34D399');
+    unsub();
+
+    assert.equal(sanitizeSettingsPatch({ glowColor: 'not-a-color' }, updated).glowColor, '#34D399');
+
+    const reset = store.reset();
+    assert.deepEqual(reset, DEFAULT_SETTINGS);
+
+    const sig = triggerGlowPreview({ color: '#4CCCE0', holdSec: 2, dataDir: dir });
+    assert.ok(sig.nonce);
+    assert.ok(existsSync(getGlowPreviewSignalPath(dir)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('targets module materializes Chrome tab and Windows desktop target files cleanly', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-targets-'));
+  try {
+    assert.equal(safeDomain('https://github.com/novoicefire/antigravity-computer-use'), 'github.com');
+    assert.match(makeTargetSlug('chrome-tab', 'github.com GitHub Issues'), /^chrome-tab-github-com/);
+
+    const tabMat = materializeTargetFile({
+      kind: 'chrome-tab',
+      title: 'GitHub',
+      url: 'https://github.com',
+      domain: 'github.com',
+      target_id: 'bt-1',
+      tab_id: 'tab-9',
+      pid: 1234,
+      window_id: '555',
+      viewing: true,
+    }, { dataDir: dir });
+
+    assert.ok(tabMat.uri.startsWith('file:///'));
+    assert.ok(existsSync(tabMat.filePath));
+    const tabMd = readFileSync(tabMat.filePath, 'utf8');
+    assert.match(tabMd, /target_id=bt-1/);
+    assert.match(tabMd, /tab_id=tab-9/);
+
+    const winMat = materializeTargetFile({
+      kind: 'window',
+      title: 'LINE',
+      processName: 'LINE',
+      pid: 4321,
+      window_id: '998877',
+      minimized: false,
+    }, { dataDir: dir });
+    assert.ok(existsSync(winMat.filePath));
+    const winMd = readFileSync(winMat.filePath, 'utf8');
+    assert.match(winMd, /pid=4321/);
+    assert.match(winMd, /window_id=998877/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('launcher debug arg injection and removal are idempotent', () => {
+  assert.equal(injectDebugArg(''), DEBUG_FLAG);
+  assert.equal(injectDebugArg('--foo'), `--foo ${DEBUG_FLAG}`);
+  assert.equal(injectDebugArg(`--foo ${DEBUG_FLAG}`), `--foo ${DEBUG_FLAG}`);
+  assert.equal(removeDebugArg(`--foo ${DEBUG_FLAG} --bar`), '--foo --bar');
+});
+
+test('cdp-host extracts declared symbols and builds modular v2 bundle cleanly', async () => {
+  const names = extractDeclaredNames('const MUa=function(a,b){},Shd=1;let Gy=2;var fooBar=3;');
+  assert.deepEqual(names.sort(), ['Gy', 'MUa', 'Shd', 'fooBar']);
+
+  const bundle = buildInjectedBundle({
+    declaredNames: names,
+    settings: DEFAULT_SETTINGS,
+    panelUrl: 'http://127.0.0.1:9999/',
+    version: '2.0.0',
+  });
+  assert.match(bundle, /function resolveComputerUseBindings/);
+  assert.match(bundle, /function createComputerUsePage/);
+  assert.match(bundle, /ComputerUseMentionCategory/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'cu-mat-list-'));
+  try {
+    const live = await listMaterializedTargets({ includeDesktopWindows: true, dataDir: dir });
+    assert.ok(Array.isArray(live.tabs));
+    assert.ok(Array.isArray(live.windows));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('injected bundle waits for the renderer before initializing', () => {
+  const retries = new Set();
+  const style = { remove() {} };
+  const context = {
+    document: {
+      body: null,
+      getElementById: id => id === 'cu-native-v2-styles' ? style : null,
+      querySelector: () => null,
+    },
+    MutationObserver: class { observe() {} },
+    addEventListener() {},
+    setTimeout(callback) {
+      retries.add(callback);
+      return callback;
+    },
+    clearTimeout: callback => retries.delete(callback),
+  };
+  context.window = context;
+  context.top = context;
+  const bundle = buildInjectedBundle({ declaredNames: [], settings: DEFAULT_SETTINGS });
+  runInNewContext(bundle, context);
+  runInNewContext(bundle, context);
+  assert.equal(retries.size, 1);
+  assert.equal(context.__computerUseNative, undefined);
+
+  context.__computerUseResolveBindings = () => {};
+  context.__computerUseCreatePage = () => {};
+  context.document.body = {};
+  context.React = {};
+  context.ReactDOM = { createRoot() {} };
+  const [retry] = retries;
+  retries.delete(retry);
+  retry();
+  assert.equal(retries.size, 0);
+  assert.equal(typeof context.__computerUseNative.applySettings, 'function');
+  assert.equal(Object.hasOwn(context, '__computerUseResolveBindings'), false);
+  assert.equal(Object.hasOwn(context, '__computerUseCreatePage'), false);
+  assert.equal(Object.hasOwn(context, 'resolveComputerUseBindings'), false);
+  assert.equal(Object.hasOwn(context, 'createComputerUsePage'), false);
+});
+
+test('sidebar leaves Powertools and its running group together without moving its own row again', () => {
+  const children = [];
+  let moves = 0;
+  let renders = 0;
+  let onMutation;
+  let runFrame;
+  const nav = {
+    querySelector(selector) {
+      const name = selector.split('"')[1];
+      return children.find(row => row.name === name) || null;
+    },
+    insertBefore(row, before) {
+      moves++;
+      row.remove();
+      children.splice(before ? children.indexOf(before) : children.length, 0, row);
+    },
+  };
+  const newRow = name => ({
+    name,
+    get parentElement() { return children.includes(this) ? nav : null; },
+    get isConnected() { return children.includes(this); },
+    get nextElementSibling() { return children[children.indexOf(this) + 1] || null; },
+    remove() {
+      const index = children.indexOf(this);
+      if (index !== -1) children.splice(index, 1);
+    },
+    setAttribute() {},
+  });
+  const plugins = newRow('plugins');
+  const management = newRow('management');
+  const runningGroup = newRow('sidebar-running-group');
+  children.push(plugins, management, runningGroup);
+  const route = {
+    options: {},
+    update(options) { this.options = options; },
+  };
+  const router = {
+    navigate() {},
+    buildRouteTree() {},
+    routesById: { '/manager-layout/manager-landing-layout/computer-use': route },
+  };
+  plugins.closest = () => nav;
+  plugins.__reactFiber$fixture = { tag: 10, memoizedProps: { value: router } };
+  const context = {
+    document: {
+      body: {},
+      getElementById: id => id === 'cu-native-v2-styles' ? {} : null,
+      querySelector: selector => selector === 'a[href="/customizations"]' ? plugins : null,
+      querySelectorAll: () => [],
+      createElement: () => newRow('computer-use'),
+    },
+    MutationObserver: class {
+      constructor(callback) { onMutation = callback; }
+      observe() {}
+    },
+    location: { pathname: '/powertools' },
+    React: { createElement() {} },
+    ReactDOM: { createRoot: () => ({ render: () => { renders++; } }) },
+    createFileRoute() {},
+    addEventListener() {},
+    clearTimeout() {},
+    requestAnimationFrame(callback) { runFrame = callback; return 1; },
+  };
+  context.window = context;
+  context.top = context;
+  runInNewContext(buildInjectedBundle({}), context);
+
+  const computerUse = children.at(-1);
+  assert.deepEqual(children.map(row => row.name), ['plugins', 'management', 'sidebar-running-group', 'computer-use']);
+  assert.equal(management.nextElementSibling, runningGroup);
+  for (let i = 0; i < 3; i++) {
+    onMutation();
+    runFrame();
+  }
+  assert.equal(moves, 1);
+  assert.equal(renders, 1);
+
+  runningGroup.remove();
+  onMutation();
+  runFrame();
+  assert.equal(management.nextElementSibling, computerUse);
+  assert.equal(moves, 1);
+  assert.equal(renders, 1);
+});
+
+test('sidecar discovers a debug port published after its first startup check', { timeout: 3000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-startup-'));
+  let onProbe;
+  const probed = new Promise(resolve => { onProbe = resolve; });
+  const server = createHttpServer((req, res) => {
+    assert.equal(req.url, '/json/list');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end('[]');
+    onProbe(Date.now());
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const portFile = join(dir, 'DevToolsActivePort');
+  const host = startCdpNativeHost({
+    settingsStore: createSettingsStore({ dataDir: dir }),
+    dataDir: dir,
+    env: { ANTIGRAVITY_CDP_PORT_FILE: portFile },
+  });
+  t.after(async () => {
+    host.stop();
+    await new Promise(resolve => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  assert.equal(host.getStatus().port, null);
+  const publishedAt = Date.now();
+  writeFileSync(portFile, String(server.address().port));
+  const elapsed = (await probed) - publishedAt;
+  t.diagnostic(`Startup rediscovery after port publication: ${elapsed} ms`);
+  assert.ok(elapsed < 2000, `expected to retry before the steady-state poll, took ${elapsed} ms`);
+});
+
+test('Chrome favicon cache prefers the open page and only falls back on the same origin', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = mkdtempSync(join(tmpdir(), 'cu-favicons-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const profile = join(dir, 'Profile 2');
+  mkdirSync(profile);
+  writeFileSync(join(dir, 'Local State'), JSON.stringify({ profile: { last_used: 'Profile 2' } }));
+  const db = new DatabaseSync(join(profile, 'Favicons'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lxcAAAAASUVORK5CYII=', 'base64');
+  try {
+    db.exec(`
+      CREATE TABLE icon_mapping (page_url TEXT, icon_id INTEGER);
+      CREATE TABLE favicons (id INTEGER PRIMARY KEY, icon_type INTEGER);
+      CREATE TABLE favicon_bitmaps (icon_id INTEGER, width INTEGER, height INTEGER, last_updated INTEGER, image_data BLOB);
+      INSERT INTO icon_mapping VALUES ('https://example.com/current', 1), ('https://example.com/', 2);
+      INSERT INTO favicons VALUES (1, 1), (2, 1);
+    `);
+    const bitmap = db.prepare('INSERT INTO favicon_bitmaps VALUES (?, ?, ?, ?, ?)');
+    bitmap.run(1, 16, 16, 10, png);
+    bitmap.run(2, 32, 32, 20, Buffer.from('not an image'));
+  } finally {
+    db.close();
+  }
+  const valid = 'https://example.com/current#section';
+  const uncached = 'https://elsewhere.example/current';
+  const icons = await readChromeFavicons({ portFile: join(dir, 'DevToolsActivePort') }, [valid, uncached, 'chrome://settings']);
+  assert.equal(icons.get(valid), `data:image/png;base64,${png.toString('base64')}`);
+  assert.equal(icons.has(uncached), false);
+  assert.equal(icons.has('chrome://settings'), false);
+  assert.equal(icons.size, 1);
+});
+
+test('Chrome approval mode only opens a socket on request and then returns live page targets', async t => {
+  const server = createHttpServer((request, response) => {
+    assert.equal(request.url, '/json/list');
+    response.writeHead(404);
+    response.end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const endpoint = { port: server.address().port, wsPath: '/devtools/browser' };
+  let opens = 0;
+  let authorize;
+  const client = {
+    closed: false,
+    close() { this.closed = true; },
+    async send(method) {
+      assert.equal(method, 'Target.getTargets');
+      return { targetInfos: [
+        { targetId: 'open-page', type: 'page', url: 'https://example.com/', title: 'Example' },
+        { targetId: 'other-target', type: 'worker' },
+      ] };
+    },
+  };
+  const discovery = createChromeTabDiscovery({
+    connectSocket(url) {
+      assert.equal(url, `ws://127.0.0.1:${endpoint.port}/devtools/browser`);
+      opens++;
+      return new Promise(resolve => { authorize = () => resolve(client); });
+    },
+  });
+  t.after(async () => {
+    discovery.disconnect();
+    await new Promise(resolve => server.close(resolve));
+  });
+
+  assert.equal((await discovery.list(endpoint)).state, 'approval-required');
+  assert.equal(opens, 0);
+  const first = discovery.connect(endpoint);
+  const second = discovery.connect(endpoint);
+  assert.equal((await discovery.list(endpoint)).state, 'approval-required');
+  assert.equal(opens, 1);
+  authorize();
+  await Promise.all([first, second]);
+  const approved = await discovery.list(endpoint);
+  assert.equal(approved.state, 'connected');
+  assert.deepEqual(approved.targets.map(target => target.id), ['open-page']);
+  assert.equal(opens, 1);
+  discovery.disconnect();
+  assert.equal(client.closed, true);
+  assert.equal((await discovery.list(endpoint)).state, 'approval-required');
+  assert.equal(opens, 1);
+});
+
+test('health check recognizes Chrome with and without HTTP tab discovery', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-chrome-doctor-'));
+  let status = 404;
+  let body = '';
+  const server = createHttpServer((req, res) => {
+    assert.equal(req.url, '/json/list');
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const env = {
+    ...process.env,
+    LOCALAPPDATA: dir,
+    ANTIGRAVITY_CDP_PORT_FILE: join(dir, 'missing-agy-port'),
+  };
+  const report = async () => {
+    const { checks } = await runHealthChecks({ env, home: dir });
+    return checks.find(check => check.id === 'chrome-cdp');
+  };
+
+  assert.match((await report()).detail, /尚未偵測到/);
+
+  const chromeDir = join(dir, 'Google', 'Chrome', 'User Data');
+  mkdirSync(chromeDir, { recursive: true });
+  const portFile = join(chromeDir, 'DevToolsActivePort');
+  writeFileSync(portFile, `${server.address().port}\n/devtools/browser`);
+  const approvalMode = await report();
+  assert.equal(approvalMode.level, 'pass');
+  assert.match(approvalMode.detail, /並在 Chrome 允許/);
+
+  body = 'not a Chrome endpoint';
+  const unreachable = await report();
+  assert.equal(unreachable.level, 'warn');
+  assert.match(unreachable.detail, /端點無法使用/);
+
+  status = 200;
+  body = JSON.stringify([{ type: 'page' }, { type: 'worker' }]);
+  const discovery = await report();
+  assert.equal(discovery.level, 'pass');
+  assert.match(discovery.detail, /1 個分頁/);
+});
+
+test('Sidecar HTTP server enforces token auth and serves panel & settings API', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-http-'));
+  const port = await getFreePort();
+  const token = 'test-secret-token-123';
+  createSettingsStore({ dataDir: dir }).update({ autoPatchShortcut: false });
+  const sidecar = await startControlPanelSidecar({
+    dataDir: dir,
+    env: {
+      ...process.env,
+      ANTIGRAVITY_SIDECAR_WEB_PORT: String(port),
+      ANTIGRAVITY_SIDECAR_UI_TOKEN: token,
+      ANTIGRAVITY_CDP_PORT_FILE: join(dir, 'missing-DevToolsActivePort'),
+    },
+  });
+
+  try {
+    // 禁止未授權存取 API
+    const unauth = await fetch(`http://127.0.0.1:${port}/api/state`);
+    assert.equal(unauth.status, 401);
+
+    // 授權取得 HTML 面板
+    const htmlRes = await fetch(`http://127.0.0.1:${port}/?token=${token}`);
+    assert.equal(htmlRes.status, 200);
+    const html = await htmlRes.text();
+    assert.match(html, /Computer Use/);
+    const panelScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(panelScript);
+    assert.doesNotThrow(() => new Script(panelScript, { filename: 'panel.html' }));
+
+    // 授權讀寫設定
+    const postRes = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+      method: 'POST',
+      headers: { 'x-sidecar-token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ glowColor: '#A78BFA', glowHoldSec: 5 }),
+    });
+    assert.equal(postRes.status, 200);
+    const body = await postRes.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.settings.glowColor, '#A78BFA');
+    assert.equal(body.settings.glowHoldSec, 5);
+  } finally {
+    sidecar.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

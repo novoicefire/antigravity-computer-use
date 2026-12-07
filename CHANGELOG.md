@@ -3,6 +3,25 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.0.0] - 2026-12-07
+
+### 新增
+
+- Computer Use 設定與控制台整合原生中央設定頁、右側擴充面板、環境健檢與即時目標。光暈與游標相關設定可即時套用。
+- 聊天框的 `@` 新增 Computer Use 分類。透過 `@cu:` 可選取 Chrome 分頁或 Windows 桌面視窗。Antigravity 未啟用除錯埠時可回退至舊版 Chrome 分頁規則。
+- 在「即時目標」可向 Chrome 申請連線。使用者於 Chrome 核准後，外掛即可列出目前打開的分頁。
+- 中央即時目標、右側面板與 `@cu:` 選單顯示 Chrome 本機快取的網站圖示，以及 Windows 視窗或應用程式的圖示。
+
+### 修正
+
+- 改善左側入口的啟動與切頁速度，避免 Computer Use 和 Powertools 反覆移動側欄項目，造成滑鼠懸停閃爍和單擊失效。
+- 隔離 Computer Use 的元件探測函式，避免干擾 Powertools 的初始化與中文化。修正右側面板在淺色主題下的文字對比。
+- 支援中文視窗標題與 Chrome 需要核准的遠端偵錯模式，健檢可區分偵錯尚未啟用、等待授權及已連線。
+
+### 移除
+
+- 舊版 Chrome Tabs MCP 面板及其工具註冊由 Computer Use Sidecar 接替。
+
 ## [1.4.1] - 2026-12-05
 
 ### Added

@@ -97,9 +97,124 @@ CUA_SESSION_PALETTE: list[tuple[int, int, int]] = [
 ]
 
 
+_SHARED_SETTINGS_CACHE: dict = {"mtime": -1.0, "data": {}, "path": ""}
+_RUNTIME_STATE_CACHE: dict = {"mtime": -1.0, "data": {}, "path": ""}
+_LAST_PREVIEW_NONCE: str = ""
+
+
+def get_shared_plugin_data_dir() -> str:
+    """回傳與 Node.js Sidecar 共用的 plugin_data/computer-use 目錄路徑。"""
+    override = os.environ.get("CUA_PLUGIN_DATA_DIR", "").strip()
+    if override:
+        return override
+    return os.path.join(os.path.expanduser("~"), ".gemini", "antigravity", "plugin_data", "computer-use")
+
+
+def load_shared_settings(force: bool = False) -> dict:
+    """透過 mtime 快取即時熱載入 settings.json（修改後免重啟 MCP 立即生效）。"""
+    path = os.path.join(get_shared_plugin_data_dir(), "settings.json")
+    try:
+        st = os.stat(path)
+        if not force and _SHARED_SETTINGS_CACHE["path"] == path and _SHARED_SETTINGS_CACHE["mtime"] == st.st_mtime:
+            return dict(_SHARED_SETTINGS_CACHE["data"])
+        with open(path, "r", encoding="utf-8") as f:
+            parsed = json.load(f)
+        if isinstance(parsed, dict):
+            _SHARED_SETTINGS_CACHE["path"] = path
+            _SHARED_SETTINGS_CACHE["mtime"] = st.st_mtime
+            _SHARED_SETTINGS_CACHE["data"] = parsed
+            return dict(parsed)
+    except OSError:
+        _SHARED_SETTINGS_CACHE["path"] = path
+        _SHARED_SETTINGS_CACHE["mtime"] = -1.0
+        _SHARED_SETTINGS_CACHE["data"] = {}
+    except Exception:
+        pass
+    return dict(_SHARED_SETTINGS_CACHE["data"]) if _SHARED_SETTINGS_CACHE["path"] == path else {}
+
+
+def read_sidecar_runtime_state() -> dict:
+    """讀取 Sidecar 寫入的 sidecar-runtime.json，判斷原生 CDP @ 注入是否運作中。"""
+    path = os.path.join(get_shared_plugin_data_dir(), "sidecar-runtime.json")
+    try:
+        st = os.stat(path)
+        if _RUNTIME_STATE_CACHE["path"] == path and _RUNTIME_STATE_CACHE["mtime"] == st.st_mtime:
+            return dict(_RUNTIME_STATE_CACHE["data"])
+        with open(path, "r", encoding="utf-8") as f:
+            parsed = json.load(f)
+        if isinstance(parsed, dict):
+            _RUNTIME_STATE_CACHE["path"] = path
+            _RUNTIME_STATE_CACHE["mtime"] = st.st_mtime
+            _RUNTIME_STATE_CACHE["data"] = parsed
+            return dict(parsed)
+    except Exception:
+        pass
+    return {}
+
+
+def is_glow_enabled() -> bool:
+    settings = load_shared_settings()
+    if isinstance(settings.get("glowEnabled"), bool):
+        return settings["glowEnabled"]
+    return True
+
+
+def get_glow_hold_sec() -> float:
+    settings = load_shared_settings()
+    val = settings.get("glowHoldSec")
+    if isinstance(val, (int, float)) and val >= 0.5:
+        return float(val)
+    return IDLE_HOLD_SEC
+
+
+def is_exclude_from_capture() -> bool:
+    settings = load_shared_settings()
+    if isinstance(settings.get("excludeFromCapture"), bool):
+        return settings["excludeFromCapture"]
+    return EXCLUDE_OVERLAY_FROM_CAPTURE
+
+
+def should_sync_legacy_chrome_tab_rules(settings: dict | None = None, runtime_state: dict | None = None) -> bool:
+    """判斷是否需要同步舊版 ~/.gemini/config/rules/chrome-tab-*.md：Sidecar CDP @ 就緒時預設關閉以達零汙染。"""
+    cur_settings = settings if isinstance(settings, dict) else load_shared_settings()
+    if cur_settings.get("forceLegacyRulesSync") is True:
+        return True
+    rt = runtime_state if isinstance(runtime_state, dict) else read_sidecar_runtime_state()
+    updated_at_ms = rt.get("updatedAt")
+    is_fresh = isinstance(updated_at_ms, (int, float)) and (time.time() * 1000.0 - float(updated_at_ms)) <= 120_000.0
+    if is_fresh and rt.get("cdpConnected") is True and cur_settings.get("mentionMenuEnabled", True) is True:
+        return False
+    return bool(cur_settings.get("legacyRulesFallback", True))
+
+
+def consume_glow_preview_signal() -> dict | None:
+    """檢查是否有來自設定面板的新光暈閃爍預覽信號（10 秒內有效）。"""
+    global _LAST_PREVIEW_NONCE
+    path = os.path.join(get_shared_plugin_data_dir(), "glow-preview-trigger.json")
+    try:
+        if not os.path.isfile(path):
+            return None
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        if not isinstance(payload, dict):
+            return None
+        nonce = str(payload.get("nonce") or "").strip()
+        req_at = float(payload.get("requestedAt") or 0)
+        if not nonce or nonce == _LAST_PREVIEW_NONCE:
+            return None
+        if (time.time() * 1000.0 - req_at) > 10_000.0:
+            _LAST_PREVIEW_NONCE = nonce
+            return None
+        _LAST_PREVIEW_NONCE = nonce
+        return payload
+    except Exception:
+        return None
+
+
 def resolve_cua_cursor_color(session_name: str | None) -> tuple[int, int, int]:
-    """計算與 cua-driver.exe 完全一致的虛擬游標顏色 (支援 CUA_GLOW_COLOR 環境變數覆寫)。"""
-    env_override = os.environ.get("CUA_GLOW_COLOR", "auto").strip()
+    """計算與 cua-driver.exe 完全一致的虛擬游標顏色 (支援 settings.json 熱載入與 CUA_GLOW_COLOR 覆寫)。"""
+    settings_color = str(load_shared_settings().get("glowColor") or "").strip()
+    env_override = settings_color if settings_color and settings_color.lower() != "auto" else os.environ.get("CUA_GLOW_COLOR", "auto").strip()
     if env_override and env_override.lower() != "auto":
         hex_str = env_override.lstrip("#")
         if len(hex_str) == 6:
@@ -159,10 +274,15 @@ def discover_cua_driver_binary() -> str:
 
 
 def run_safe_auto_update(plugin_root: str, force: bool = False) -> dict:
-    """安全背景自動更新（僅於 main 分支且無本機修改時執行 git pull --ff-only）。"""
-    enabled = os.environ.get("CUA_AUTO_UPDATE", "true").strip().lower()
-    if enabled in ("0", "false", "no", "off"):
-        return {"status": "disabled"}
+    """安全背景自動更新（僅於 main 分支且無本機修改時執行 git pull --ff-only，支援 settings.json 熱載入）。"""
+    shared = load_shared_settings()
+    if isinstance(shared.get("autoUpdateEnabled"), bool):
+        if not shared["autoUpdateEnabled"]:
+            return {"status": "disabled"}
+    else:
+        enabled = os.environ.get("CUA_AUTO_UPDATE", "true").strip().lower()
+        if enabled in ("0", "false", "no", "off"):
+            return {"status": "disabled"}
 
     if not os.path.isdir(os.path.join(plugin_root, ".git")):
         return {"status": "not_git"}
@@ -172,7 +292,10 @@ def run_safe_auto_update(plugin_root: str, force: bool = False) -> dict:
         return {"status": "no_git"}
 
     try:
-        interval_hours = max(0.0, float(os.environ.get("CUA_AUTO_UPDATE_INTERVAL_HOURS", "6")))
+        if isinstance(shared.get("autoUpdateIntervalHours"), (int, float)):
+            interval_hours = max(0.0, float(shared["autoUpdateIntervalHours"]))
+        else:
+            interval_hours = max(0.0, float(os.environ.get("CUA_AUTO_UPDATE_INTERVAL_HOURS", "6")))
     except ValueError:
         interval_hours = 6.0
 
@@ -605,6 +728,8 @@ class WindowGlowOverlay:
         self._dwm_colored_hwnd: int = 0
         self._glow_hwnd: int = 0
         self._color_rgb: tuple[int, int, int] = resolve_cua_cursor_color("agy-cursor")
+        self._last_exclude_capture: bool = is_exclude_from_capture()
+        self._last_preview_poll_mono: float = 0.0
         self._last_cache_key: tuple[int, int, tuple[int, int, int], int] = (0, 0, (0, 0, 0), 96)
         self._dib_hdc = None
         self._dib_bmp = None
@@ -623,6 +748,15 @@ class WindowGlowOverlay:
         is_browser: bool = False,
     ) -> None:
         if not hwnd or hwnd <= 0:
+            return
+        if not is_glow_enabled():
+            with self._lock:
+                self._target_hwnd = 0
+                if self._dwm_colored_hwnd:
+                    self._restore_dwm_border(self._dwm_colored_hwnd)
+                    self._dwm_colored_hwnd = 0
+            if self._glow_hwnd:
+                user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
             return
         clean_expected = expected_tab_title.strip()
         # 安全鐵律：若為瀏覽器分頁操作卻拿不到分頁標題，絕不可退化為「全視窗無差別顯示」，避免外框／游標洩漏到新分頁！
@@ -649,7 +783,8 @@ class WindowGlowOverlay:
                 # 切換至一般桌面原生視窗（如 LINE / Notepad）時解除舊瀏覽器守衛，避免誤隱藏原生視窗虛擬游標
                 self._guard_browser_hwnd = 0
                 self._guard_browser_tab_title = ""
-            self._hold_sec = BROWSER_TAB_HOLD_SEC if self._expected_tab_title else IDLE_HOLD_SEC
+            live_hold = get_glow_hold_sec()
+            self._hold_sec = max(live_hold, 9.0) if self._expected_tab_title else live_hold
             self._color_rgb = rgb
             now_m = time.monotonic()
             self._last_active_ts = now_m
@@ -949,6 +1084,56 @@ class WindowGlowOverlay:
         self._last_cache_key = (0, 0, (0, 0, 0), 96)
 
     def _tick(self) -> None:
+        now = time.monotonic()
+
+        # 動態套用防截圖開關與設定面板「一鍵測試光暈預覽」信號（每 0.25s 檢查一次）
+        if self._glow_hwnd and (now - self._last_preview_poll_mono) >= 0.25:
+            self._last_preview_poll_mono = now
+            want_exclude = is_exclude_from_capture()
+            if want_exclude != self._last_exclude_capture:
+                self._last_exclude_capture = want_exclude
+                try:
+                    user32.SetWindowDisplayAffinity(
+                        wintypes.HWND(self._glow_hwnd),
+                        WDA_EXCLUDEFROMCAPTURE if want_exclude else 0,
+                    )
+                except Exception:
+                    pass
+
+            if not is_glow_enabled():
+                if user32.IsWindowVisible(wintypes.HWND(self._glow_hwnd)):
+                    user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
+                with self._lock:
+                    if self._dwm_colored_hwnd:
+                        self._restore_dwm_border(self._dwm_colored_hwnd)
+                        self._dwm_colored_hwnd = 0
+                return
+
+            preview = consume_glow_preview_signal()
+            if preview:
+                p_hwnd = int(preview.get("hwnd") or 0) or int(user32.GetForegroundWindow() or 0)
+                if p_hwnd and user32.IsWindow(wintypes.HWND(p_hwnd)):
+                    p_color = str(preview.get("color") or "auto").strip()
+                    p_rgb = resolve_cua_cursor_color("agy-cursor")
+                    if p_color and p_color.lower() != "auto":
+                        hx = p_color.lstrip("#")
+                        if len(hx) == 6:
+                            try:
+                                p_rgb = (int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16))
+                            except ValueError:
+                                pass
+                    p_hold = max(0.8, min(6.0, float(preview.get("holdSec") or 2.5)))
+                    with self._lock:
+                        self._target_hwnd = p_hwnd
+                        self._expected_tab_title = ""
+                        self._is_browser_target = False
+                        self._color_rgb = p_rgb
+                        self._hold_sec = p_hold
+                        self._last_active_ts = now
+                        self._trigger_ts = now
+                        self._seen_in_foreground = True
+                        self._prev_dwm_hwnd = p_hwnd
+
         with self._lock:
             target = self._target_hwnd
             last_ts = self._last_active_ts
@@ -967,8 +1152,6 @@ class WindowGlowOverlay:
 
         if not target or not self._glow_hwnd:
             return
-
-        now = time.monotonic()
 
         if (
             not user32.IsWindow(wintypes.HWND(target))
@@ -1117,7 +1300,7 @@ class WindowGlowOverlay:
         self._glow_hwnd = int(hwnd) if hwnd else 0
 
         if self._glow_hwnd:
-            if EXCLUDE_OVERLAY_FROM_CAPTURE:
+            if is_exclude_from_capture():
                 try:
                     user32.SetWindowDisplayAffinity(wintypes.HWND(self._glow_hwnd), WDA_EXCLUDEFROMCAPTURE)
                 except Exception:
@@ -1451,8 +1634,27 @@ class CuaMcpGlowProxy:
             f"- **綁定識別碼**：`target_id={tab.get('target_id')}`, `tab_id={tab.get('tab_id')}`\n"
         )
 
+    def _cleanup_legacy_chrome_tab_rules(self) -> int:
+        """當 Sidecar 原生 @ 選單啟用時，自動清理舊版殘留的 chrome-tab-*.md 以保持 rules/ 零汙染。"""
+        removed = 0
+        try:
+            if not os.path.isdir(self._rules_dir):
+                return 0
+            for existing in os.listdir(self._rules_dir):
+                if existing.startswith(CHROME_TAB_RULE_PREFIX) and existing.endswith(".md"):
+                    try:
+                        os.remove(os.path.join(self._rules_dir, existing))
+                        removed += 1
+                    except OSError:
+                        pass
+        except Exception:
+            pass
+        return removed
+
     def _sync_current_viewing_rule_fast(self, tabs_list: list[dict]) -> None:
-        """當使用者在既有分頁間切換時，極速更新 ~/.gemini/config/rules/chrome-tab-current.md。"""
+        """當使用者在既有分頁間切換時，於降級模式下更新 ~/.gemini/config/rules/chrome-tab-current.md。"""
+        if not should_sync_legacy_chrome_tab_rules():
+            return
         try:
             current_tab = next(
                 (t for t in tabs_list if t.get("viewing")),
@@ -1735,7 +1937,10 @@ class CuaMcpGlowProxy:
 
     # -- @ 選單規則同步 (~/.gemini/config/rules/chrome-tab-*.md) -------------
     def _sync_chrome_tab_rules(self, tabs_list: list[dict]) -> int:
-        """將開啟中的 Chrome 分頁同步為 trigger: manual 規則檔，支援聊天框直接 @ 選取且不選取時 0 Token。"""
+        """將開啟中的 Chrome 分頁同步為 trigger: manual 規則檔；若 Sidecar 原生 CDP @ 已啟用則改走零汙染模式並清理殘留檔。"""
+        if not should_sync_legacy_chrome_tab_rules():
+            self._cleanup_legacy_chrome_tab_rules()
+            return 0
         try:
             os.makedirs(self._rules_dir, exist_ok=True)
             desired_files: dict[str, str] = {}
@@ -2086,104 +2291,10 @@ class CuaMcpGlowProxy:
                 time.sleep(1.0)
 
     # -- Virtual MCP App Tools & Resources ----------------------------------
+    # 注意：v2.0 起已統一整合為官方 Sidecar「Computer Use 設定與控制台」面板，
+    # 不再重複向 MCP 註冊 Chrome Tabs Picker 虛擬工具，避免側邊欄出現重複入口。
     def _virtual_tools_descriptors(self) -> list[dict]:
-        return [
-            {
-                "name": "open_chrome_tabs_picker",
-                "title": "Chrome Tabs",
-                "description": (
-                    "Open the interactive Chrome Tabs Picker side panel to browse live open Chrome tabs, "
-                    "sync @chrome-tab mentions, and attach any tab directly to the chat composer as a context pill."
-                ),
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {},
-                    "additionalProperties": False,
-                },
-                "annotations": {
-                    "readOnlyHint": True,
-                    "destructiveHint": False,
-                    "idempotentHint": True,
-                    "openWorldHint": True,
-                },
-                "_meta": {
-                    "ui": {
-                        "resourceUri": CHROME_TABS_UI_URI,
-                    },
-                    "com.google.antigravity/ui": {
-                        "entrypoints": [
-                            {"type": "aux_pane", "title": "Chrome Tabs"},
-                            {"type": "global", "title": "Chrome Tabs"},
-                        ]
-                    },
-                },
-            },
-            {
-                "name": "refresh_chrome_tabs_app",
-                "title": "Refresh Chrome Tabs",
-                "description": "App-only helper to refresh live Chrome tabs and @chrome-tab rule files.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {},
-                    "additionalProperties": False,
-                },
-                "annotations": {
-                    "readOnlyHint": True,
-                    "destructiveHint": False,
-                    "idempotentHint": True,
-                    "openWorldHint": True,
-                },
-                "_meta": {
-                    "ui": {
-                        "visibility": ["app"],
-                    }
-                },
-            },
-            {
-                "name": "poll_chrome_tabs_app",
-                "title": "Poll Chrome Tabs State",
-                "description": "App-only ultra-fast (<1ms Win32 + async cache) live tab state poller.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {},
-                    "additionalProperties": False,
-                },
-                "annotations": {
-                    "readOnlyHint": True,
-                    "destructiveHint": False,
-                    "idempotentHint": True,
-                    "openWorldHint": True,
-                },
-                "_meta": {
-                    "ui": {
-                        "visibility": ["app"],
-                    }
-                },
-            },
-            {
-                "name": "set_chrome_tabs_prefs_app",
-                "title": "Set Chrome Tabs UI Preferences",
-                "description": "App-only helper to persist Chrome Tabs UI preferences such as live_refresh.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "live_refresh": {"type": "boolean"},
-                    },
-                    "additionalProperties": False,
-                },
-                "annotations": {
-                    "readOnlyHint": False,
-                    "destructiveHint": False,
-                    "idempotentHint": True,
-                    "openWorldHint": False,
-                },
-                "_meta": {
-                    "ui": {
-                        "visibility": ["app"],
-                    }
-                },
-            },
-        ]
+        return []
 
     def _fetch_single_favicon_data_uri(self, scheme: str, netloc: str, hostname: str) -> str:
         """抓取指定網域的網站圖示並轉為 data: URI（無 CSP 阻擋且支援記憶體快取）。"""
@@ -2410,25 +2521,7 @@ class CuaMcpGlowProxy:
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "resources": [
-                        {
-                            "uri": CHROME_TABS_UI_URI,
-                            "name": "Chrome Tabs Picker",
-                            "description": "Interactive Chrome tab picker side panel with one-click Attach to prompt.",
-                            "mimeType": "text/html;profile=mcp-app",
-                            "_meta": {
-                                "ui": {
-                                    "prefersBorder": False,
-                                    "csp": {
-                                        "resourceDomains": [
-                                            "https://www.google.com",
-                                            "https://*.gstatic.com",
-                                        ]
-                                    },
-                                }
-                            },
-                        }
-                    ]
+                    "resources": []
                 },
             }
         )
