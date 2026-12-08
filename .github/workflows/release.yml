@@ -47,13 +47,16 @@ jobs:
           node --check sidecars/control-panel/lib/native-bindings.js
           node --check sidecars/control-panel/lib/native-page.js
           node --check sidecars/control-panel/lib/native-injector.js
+          node --check scripts/build-release.mjs
           node --test tests/test_sidecar.mjs
 
       - name: Resolve release tag & build release archive
         id: build
         shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          $tag = if ("${{ inputs.tag }}".Trim()) { "${{ inputs.tag }}".Trim() } else { "$env:GITHUB_REF_NAME" }
+          $tag = if ($env:INPUT_TAG -and $env:INPUT_TAG.Trim()) { $env:INPUT_TAG.Trim() } else { "$env:GITHUB_REF_NAME" }
           if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
           $json = node scripts/build-release.mjs dist --tag $tag | ConvertFrom-Json
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -63,47 +66,47 @@ jobs:
           "sha256=$($json.sha256)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Extract changelog release notes
-        id: notes
         shell: pwsh
+        env:
+          REL_VERSION: ${{ steps.build.outputs.version }}
+          REL_TAG: ${{ steps.build.outputs.tag }}
+          REL_SHA: ${{ steps.build.outputs.sha256 }}
         run: |
-          $ver = "${{ steps.build.outputs.version }}"
-          $tag = "${{ steps.build.outputs.tag }}"
-          $sha = "${{ steps.build.outputs.sha256 }}"
+          $ver = $env:REL_VERSION
+          $tag = $env:REL_TAG
+          $sha = $env:REL_SHA
           $zipName = "computer-use-v$ver.zip"
           $changelog = Get-Content "CHANGELOG.md" -Raw -Encoding UTF8
           $pattern = "(?ms)^## \[" + [regex]::Escape($ver) + "\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
-          $section = ""
-          if ($changelog -match $pattern) {
-            $section = $Matches[1].Trim()
-          }
-          if (-not $section) {
-            $section = "Release $tag of Antigravity Computer Use Plugin."
-          }
-          $body = @"
-$section
-
----
-
-### Installation / 安裝方式
-
-**PowerShell 一鍵安裝或更新（推薦，支援自動更新）**：
-``````powershell
-irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/scripts/install.ps1 | iex
-``````
-
-**Checksum (SHA-256)**:
-- ``$zipName``: ``$sha``
-"@
+          $section = if ($changelog -match $pattern) { $Matches[1].Trim() } else { "Release $tag of Antigravity Computer Use Plugin." }
+          $body = @(
+            $section,
+            "",
+            "---",
+            "",
+            "### Installation / 安裝方式",
+            "",
+            "**PowerShell 一鍵安裝或更新（推薦，支援自動更新）**：",
+            '```powershell',
+            "irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/scripts/install.ps1 | iex",
+            '```',
+            "",
+            "**Checksum (SHA-256)**:",
+            "- ``$zipName``: ``$sha``"
+          ) -join "`n"
           Set-Content -Path "dist/release-notes.md" -Value $body -Encoding UTF8
 
       - name: Publish GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ steps.build.outputs.tag }}
+          REL_ZIP: ${{ steps.build.outputs.zip_path }}
+          REL_SHA: ${{ steps.build.outputs.sha_path }}
         run: |
-          $tag = "${{ steps.build.outputs.tag }}"
-          $zip = "${{ steps.build.outputs.zip_path }}"
-          $sha = "${{ steps.build.outputs.sha_path }}"
+          $tag = $env:REL_TAG
+          $zip = $env:REL_ZIP
+          $sha = $env:REL_SHA
           $exists = $false
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { $exists = $true }
