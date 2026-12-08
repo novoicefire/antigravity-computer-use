@@ -37,6 +37,7 @@ import {
 } from '../sidecars/control-panel/lib/chrome-allow.mjs';
 import { startControlPanelSidecar } from '../sidecars/control-panel/main.mjs';
 import { runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
+import { buildReleasePackage, collectReleaseFiles, sha256Hex } from '../scripts/build-release.mjs';
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -574,6 +575,32 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
     assert.equal(body.settings.glowHoldSec, 5);
   } finally {
     sidecar.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
+  try {
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.0' });
+    assert.equal(res.version, '2.1.0');
+    assert.equal(res.zipName, 'computer-use-v2.1.0.zip');
+    assert.ok(existsSync(res.zipPath));
+    assert.ok(existsSync(res.shaPath));
+
+    const zipBytes = readFileSync(res.zipPath);
+    assert.equal(sha256Hex(zipBytes), res.sha256);
+    const shaLine = readFileSync(res.shaPath, 'utf8').trim();
+    assert.equal(shaLine, `${res.sha256}  ${res.zipName}`);
+
+    const relPaths = collectReleaseFiles('.').map(f => f.relPath);
+    assert.ok(relPaths.includes('plugin.json'));
+    assert.ok(relPaths.includes('README.md'));
+    assert.ok(relPaths.includes('README_EN.md'));
+    assert.ok(relPaths.every(p => !p.startsWith('.git/') && !p.startsWith('dist/') && !p.includes('__pycache__')));
+
+    assert.throws(() => buildReleasePackage({ outDir: dir, expectedTag: 'v9.9.9' }), /不一致/);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

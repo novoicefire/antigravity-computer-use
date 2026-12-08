@@ -1,0 +1,20 @@
+name: 功能建議 / Feature Request
+description: 提出新功能想法或操作體驗改進建議 (Suggest a new feature or workflow improvement)
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用情境與需求 / Use Case & Problem
+      description: 您在使用 Antigravity 操作桌面或瀏覽器時遇到了什麼需求或痛點？(What workflow pain point are you trying to solve?)
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望方案 / Proposed Solution
+      description: 您希望 Computer Use 提供什麼樣的功能、設定項或互動方式？(What behavior, setting, or integration would you like?)
+    validations:
+      required: true

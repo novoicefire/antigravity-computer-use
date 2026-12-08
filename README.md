@@ -1,142 +1,156 @@
-<!-- Computer Use 外掛 GitHub 專案主說明書：提供完整安裝、自動部署、Chrome 設定、日常使用與更新排錯教學 -->
-# Antigravity Computer Use Plugin
+<!-- Computer Use 外掛 GitHub 專案主說明書（繁體中文）：提供完整功能介紹、安裝部署、Chrome 授權、使用教學、更新維護與設定參考 -->
+<div align="center">
+  <img src="assets/logo.svg" width="72" height="72" alt="Computer Use Logo" />
+  <h1>Antigravity Computer Use</h1>
+  <p><strong>Google Antigravity 背景桌面與已登入 Chrome 操控增強外掛</strong></p>
+  <p>不搶實體滑鼠與前景焦點、原生 <code>@cu:</code> 分頁與視窗選擇器、統一控制台面板、高 DPI 雙向霓虹光暈、60 FPS 跨分頁防漏守衛與背景自動授權</p>
+  <p>
+    <a href="https://github.com/novoicefire/antigravity-computer-use/releases"><img src="https://img.shields.io/github/v/release/novoicefire/antigravity-computer-use?label=Release&color=2563eb" height="20" alt="Release" /></a>
+    <a href="https://github.com/novoicefire/antigravity-computer-use/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/novoicefire/antigravity-computer-use/test.yml?label=CI" height="20" alt="CI" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/novoicefire/antigravity-computer-use?label=License&color=16a34a" height="20" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0f172a" height="20" alt="Windows 10 | 11" />
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D22.15-339933" height="20" alt="Node.js >= 22.15" />
+    <img src="https://img.shields.io/badge/Python-%3E%3D3.10-3776ab" height="20" alt="Python >= 3.10" />
+    <img src="https://img.shields.io/badge/Chrome-144%2B-4285f4" height="20" alt="Chrome 144+" />
+  </p>
+  <p><strong>繁體中文</strong> | <a href="README_EN.md">English</a></p>
+  <p>
+    <a href="#核心特色">核心特色</a> |
+    <a href="#安裝與啟用">安裝與啟用</a> |
+    <a href="#使用教學">使用教學</a> |
+    <a href="#持續更新與環境診斷">持續更新與診斷</a> |
+    <a href="#客製化設定-mcp_configjson">客製化設定</a> |
+    <a href="#專案結構">專案結構</a> |
+    <a href="#更新紀錄">更新紀錄</a> |
+    <a href="#常見問題排錯faq">常見問題</a>
+  </p>
+</div>
 
-讓 **Google Antigravity** 在 Windows 上擁有像 OpenAI Codex Desktop 一樣的 **「不搶實體滑鼠、不搶前景焦點、背景操作指定 Chrome 分頁與桌面 App、同色圓角螢光外框 + 聊天框 `@` 與側邊欄分頁選擇器」** 完整電腦操控能力。
+> 透過本機 `cua-driver` 與 `chrome-devtools` 雙代理層搭配官方 Sidecar 控制台運作，不改寫 Antigravity 主程式檔案，並支援與 **Agy Powertools** 安全共存。
 
 ---
 
 ## 核心特色
 
-- **Windows 背景操作**透過 `cua-driver` 操作支援的視窗和控制項，保留實體滑鼠與前景焦點。
-- **已登入 Chrome 分頁感知（Tab-Aware）背景操作與截圖**：透過 `existing-profile` 與 `--autoConnect` 直接操作你平常已登入的 Chrome（保留所有登入狀態、Cookie、擴充功能），即使你切換去看別的分頁或將其他視窗蓋在 Chrome 上方，AI 仍可在背景點擊、填表並透過 CDP 直接擷取該分頁畫面。
-- **高 DPI 雙向圓角霓虹光暈 ＋ 60 FPS 跨分頁防漏守衛**：代理層 (`bin/cua_window_glow_proxy.py` 與 `bin/cua_devtools_glow_proxy.py`) 自動依螢幕 DPI（支援 2.8K / 4K 200% 縮放與最大化視窗）渲染同色圓角內外光暈（`agy-cursor` → `#4CCCE0`），嚴格釘在目標視窗正上方一層 Z-Order；並以 **60 FPS（`<16ms`）** 即時監控分頁標題，切走或開新分頁瞬間隱藏外框與虛擬游標、切回才浮現（若背景執行時視窗被蓋住，切回目標分頁才開始計算顯示秒數）。
-- **Chrome 遠端桌面（`<canvas>`）與多視窗自動 CDP 救援**：內建零依賴本機 CDP WebSocket 救援通道 (`bin/cua_cdp_rescue.py`)，當多視窗觸發 `heuristic` 唯讀限制或操作 Chrome 遠端桌面等純 `<canvas>` 畫面時，自動無縫切換為背景像素座標點擊／拖曳／滾輪／鍵盤輸入與 `Page.captureScreenshot` 截圖。
-- **原生 `@` 選單**可選取已連線的 Chrome 分頁或 Windows 桌面視窗，並將目標參照附加到對話。清單會顯示網站及視窗圖示，並標記目前瀏覽中的分頁。啟用相容選項時，Antigravity 原生整合不可用可回退至舊版 Chrome 分頁規則。
-- **Computer Use 控制台**提供中央設定頁和右側擴充面板，可調整外觀、執行環境健檢、更新外掛以及檢視即時目標。
-- **檔案下載／上傳無痛處理**：支援透過 `browser_download` / `browser_set_input_files` 繞過檔案總管彈窗直接存取檔案，也支援直接背景操作 Windows 檔案總管與「另存新檔」對話框。
-- **Git 驅動持續更新**：外掛本體就是 Git Repository，支援背景無感自動更新，任何電腦一條指令（或一句話請 Antigravity）即可同步最新功能。
+| 模組 | 功能亮點 |
+| :--- | :--- |
+| **背景桌面操控** | 透過 `cua-driver`（Windows UI Automation + Background `PostMessage` + Synthetic-Pen Injection）操作桌面軟體與視窗，保留實體滑鼠與前景視窗焦點。 |
+| **已登入 Chrome 分頁感知** | 透過 `existing-profile` 與 `--autoConnect` 直接操作平常已登入的 Chrome（保留登入狀態、Cookie 與擴充功能），即使被蓋在下方或使用者切換至其他分頁仍可背景操作與截圖。 |
+| **原生 `@` 與 `@cu:` 目標選擇器** | 在聊天框輸入 `@` 選擇 **Computer Use**（或直接輸入 `@cu:`），即時顯示帶真實網站 / 程式圖示與 `● 瀏覽中` 標記的 Chrome 分頁與 Windows 桌面視窗；選取後以原生 `@` 標籤插入，不汙染 `rules/`（無除錯埠時可自動回退舊版規則）。 |
+| **統一設定與控制台面板** | 同時提供左側導覽欄「**Computer Use**」中央全頁控制台與右側 Sidecar 輔助面板，支援光暈顏色／停留秒數／截圖排除熱載入、光暈預覽、環境健檢、即時目標與一鍵更新。 |
+| **高 DPI 光暈 ＋ 60 FPS 防漏守衛** | 依螢幕 DPI 自適應渲染雙向圓角霓虹外框（`agy-cursor` → `#4CCCE0`）並釘在目標視窗 Z-Order 正上方；60 FPS（`<16ms`）監控分頁標題，切走或開新分頁瞬間隱藏外框與游標。 |
+| **Chrome 遠端偵錯自動授權** | **v2.1.0 起**：點擊「連線 Chrome」或 `chrome-devtools` 等待授權時，外掛會透過 `cua-driver` 在背景自動點擊 Chrome「允許遠端偵錯嗎？」的「**允許**」（不影響網站權限彈窗，設 `CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。 |
+| **CDP 救援通道 (`<canvas>`)** | 內建零依賴本機 CDP WebSocket 救援通道（`bin/cua_cdp_rescue.py`），在多視窗 `heuristic` 限制或 Chrome 遠端桌面等 `<canvas>` 畫面自動切換背景座標操控與截圖。 |
+| **檔案存取與 Git 自動更新** | 支援透過 `browser_download` / `browser_set_input_files` 無痛上傳下載，並內建安全護欄的背景 `git pull --ff-only` 自動更新。 |
 
 ---
 
-## 安裝
+## 安裝與啟用
 
-需要 Windows 10 或 11，以及已安裝的 Google Antigravity。安裝腳本使用 `winget` 補裝缺少的 Git、Python 3.12（含 `py`）和 Node.js LTS，並安裝 `cua-driver`。使用既有 Node.js 安裝時，建議採用 22.15 以上的 LTS 版本。Windows 桌面功能可單獨使用。若要讀取平常使用的 Chrome 分頁，需使用 Chrome 144 或更新版本。
+> **系統需求**：Windows 10 / 11、Google Antigravity、Google Chrome（建議 144+，僅用桌面功能可不開 Chrome）。缺少 Git、Python 3.12（含 `py`）、Node.js LTS（建議 22.15+）或 `cua-driver` 時，安裝腳本會自動補齊。
 
-### 讓 Antigravity 協助安裝
+### 方式一：讓 Antigravity 代理全自動安裝（推薦）
 
-在 Antigravity 貼上下列指令。安裝代理會執行腳本並驗證，最後由你確認外掛啟用與 Chrome 授權。[代理安裝手冊](./INSTALL_FOR_AGENT.md)
+在 Antigravity 貼上下列提示詞，代理會閱讀 [INSTALL_FOR_AGENT.md](./INSTALL_FOR_AGENT.md) 並完成安裝與環境健檢：
 
 ```text
 請閱讀 https://github.com/novoicefire/antigravity-computer-use 的 INSTALL_FOR_AGENT.md，依照手冊在這台電腦安裝並驗證 Computer Use 外掛。
 ```
 
-### 使用 PowerShell 安裝
+### 方式二：PowerShell 一行指令安裝
 
 ```powershell
 irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/scripts/install.ps1 | iex
 ```
 
-腳本會把外掛安裝到 `%USERPROFILE%\.gemini\config\plugins\computer-use`，修補可找到的 Antigravity 捷徑並執行健檢。若外掛已透過 Git 安裝，只有工作目錄乾淨時才嘗試快轉更新。舊的非 Git 安裝目錄會先改名備份。
+腳本會將外掛安裝至 `%USERPROFILE%\.gemini\config\plugins\computer-use`、為 Antigravity 捷徑補上 `--remote-debugging-port=0` 並執行 `scripts/doctor.ps1`。若原本已是乾淨的 Git 安裝，會自動以 `git pull --ff-only` 更新；舊的非 Git 目錄會先改名備份。
 
-### 啟用 Computer Use
+> 若想手動下載離線封存包，亦可至 [GitHub Releases](https://github.com/novoicefire/antigravity-computer-use/releases) 下載對應版本的 `computer-use-v<version>.zip` 與 `.sha256` 校驗檔（建議仍透過 Git 追蹤安裝以保留背景自動更新能力）。
 
-1. 完整結束 Antigravity，再用已修補的 Antigravity 捷徑開啟。該捷徑會啟用原生 `@` 選單和左側入口所需的本機除錯連線。
-2. 在 Antigravity 的「外掛」頁確認 Computer Use 已啟用。
-3. 開啟左側「Computer Use」，或從右側面板按「+」加入 Computer Use，然後用「環境健檢」確認狀態。如果原生整合尚未連線，可從右側面板修補捷徑，再用該捷徑重開 Antigravity。
+### 首次啟用步驟
 
-### 連線至你已開啟的 Chrome
+1. **完整結束 Antigravity**，再用安裝程式修補過的 Antigravity 捷徑重新開啟（以載入原生 `@` 選單與左側欄入口所需的本機除錯介面）。
+2. 在 Antigravity 的「外掛」頁面確認 **Computer Use** 已啟用。
+3. 點擊左側導覽欄的 **Computer Use**（或右側面板的 **+ → Computer Use**），進入「**環境健檢**」確認連線狀態。若原生整合尚未連線，可點選「**修補除錯埠捷徑**」並用該捷徑重開 Antigravity。
 
-1. 在平常使用的 Chrome 造訪 `chrome://inspect/#remote-debugging`，勾選「允許遠端偵錯」並保留 Chrome 執行。
-2. 在 Computer Use 開啟「即時目標」，按「連線 Chrome」。
-3. 外掛會用電腦操作點擊 Chrome 裡的「允許」。若提示還在，再手動按一次，回到 Computer Use 確認分頁已顯示。
+### 連線至已開啟的 Chrome（Chrome 144+）
 
-Antigravity 的除錯連線負責外掛介面整合。Chrome 的遠端偵錯則供外掛列出與操作 Chrome 分頁。Chrome 重新啟動或連線中斷後，視提示從「即時目標」重新連線並核准。
+1. 在平常使用的 Chrome 前往 `chrome://inspect/#remote-debugging`，勾選「**允許遠端偵錯**」並保持 Chrome 開啟。
+2. 在 Computer Use 控制台切換到「**即時目標**」並點擊「**連線 Chrome**」。
+3. 外掛會在背景使用電腦操作點擊 Chrome「允許遠端偵錯嗎？」裡的「**允許**」（不移動實體滑鼠）。若授權提示仍停留，手動點擊一次後回到控制台確認分頁清單已列出即可。
 
 ---
 
 ## 使用教學
 
-首次請 Antigravity 協助安裝時，它會在安裝成功後詢問是否想看教學。直接使用 PowerShell 安裝時，終端機會顯示教學指令。要查看教學，在 Antigravity 對話框輸入 `/computer-use-guide` 並送出。[教學技能](./skills/computer-use-guide/SKILL.md)
+安裝完成後，可隨時在 Antigravity 對話框輸入 `/computer-use-guide` 查看互動快速入門（對應技能檔：[skills/computer-use-guide/SKILL.md](./skills/computer-use-guide/SKILL.md)）。
 
-### 1. 用 `@` 即時指定 Chrome 分頁或 Windows 桌面視窗
-- 在聊天框輸入 **`@`** 並選擇 **Computer Use**，或直接輸入 **`@cu:`**，即可選取已連線的 Chrome 分頁和 Windows 桌面視窗。清單會顯示網站圖示、應用程式圖示，以及目前瀏覽中的分頁。
-- 選取目標後，Antigravity 會在輸入框加入原生 `@` 標籤。接著在同一則訊息描述要執行的工作。
-  - 「幫我整理這個分頁的重點並填寫表單，不要搶我滑鼠」
-  - 「在背景幫我把這個頁面的 PDF 下載到 `D:\Downloads`」
+### 1. 用 `@` / `@cu:` 即時指定 Chrome 分頁或 Windows 視窗
+- 在聊天框輸入 **`@`** 並選擇 **Computer Use**，或直接輸入 **`@cu:`**（亦可輸入 `@tab:` / `@win:` 篩選），即可從清單點選開啟中的 Chrome 分頁或桌面視窗。
+- 選中後會以原生 `@` 標籤附加至輸入框，接著在同一則訊息描述工作即可：
+  - 「整理這個分頁的重點並填寫表單，不要搶我滑鼠」
+  - 「在背景幫我讀取這個記事本視窗的內容」
 
-### 2. 用側邊欄「Computer Use」設定與控制台面板
-- 點擊左側導覽欄的 **Computer Use** 以開啟中央設定頁，或在右側面板按 **+ → Computer Use**，讓控制台與對話並排。
-  - **設定**可即時調整邊框顏色和停留時間、預覽光暈、切換截圖排除與原生入口，並設定自動更新。
-  - **環境健檢**可檢視 Antigravity 本機連線、Chrome 授權狀態與安裝相依項目，並修補 Antigravity 捷徑、更新外掛或升級 `cua-driver`。
-  - **即時目標**可搜尋已連線的 Chrome 分頁與 Windows 視窗。右側面板可直接附加目標到目前對話。沒有可用的輸入框時，可複製目標參照，再貼到對話。
+### 2. 使用「Computer Use」設定與控制台面板
+- **設定**：即時熱調整螢光邊框開關與色碼（`auto`／預設色票／自訂色盤）、停留秒數、截圖排除（`WDA_EXCLUDEFROMCAPTURE`）、光暈閃爍預覽、`@` 選單與桌面視窗顯示開關、左側欄入口與自動更新間隔（修改立即生效，免重啟 MCP）。
+- **環境健檢**：視覺化檢視 OS、Antigravity CDP、Chrome 遠端偵錯、`cua-driver`、Python / Node / Git 狀態，提供一鍵「修補除錯埠捷徑」、「立即更新外掛」與「更新並升級 cua-driver」。
+- **即時目標**：搜尋並點選附加分頁或視窗至目前對話（無可用輸入框時自動複製目標參照至剪貼簿）。
 
-### 3. 背景操控 Windows 桌面軟體（含拖曳與檔案總管）
-直接對 Antigravity 下指令即可，例如：
-- 「在背景幫我打開小算盤算 `789 * 321`，不要切換我的前景視窗」
-- 「幫我把 Chrome 的 YouTube 分頁從最左邊拖曳到最右邊」
-- 「幫我在背景打開檔案總管查看 `D:\Projects` 裡的最新檔案」
-
-### 4. 背景分頁截圖與 Chrome 遠端桌面最佳實務
-- **切換分頁或視窗被蓋住都能截圖**：使用瀏覽器分頁工具（`get_browser_state(include_screenshot=true)`）時，影像直接取自 Chrome 內部 CDP 渲染管線，即使你正在看 YouTube 或全螢幕使用 Antigravity 把 Chrome 蓋在底下，AI 都能拍出清晰完整的目標分頁畫面。
-- **「蓋在底下」優於「按 `—` 最小化」**：當需要頻繁擷取網頁畫面或透過 **Chrome 遠端桌面（`remotedesktop.google.com`）** 操控另一台電腦時，建議直接讓其他視窗蓋在 Chrome 上方即可，避免按右上角 `—` 縮進工作列（Windows 與 Chromium 對最小化視窗會啟動省電凍結，可能暫停 `<canvas>` 視訊流與新畫面繪製）。
+### 3. 背景分頁截圖與 Chrome 遠端桌面最佳實務
+- 使用 `get_browser_state(include_screenshot=true)` 時直接透過 CDP 擷取渲染畫面，即使 Chrome 被 Antigravity 蓋在後方或正在看其他分頁也能正常截圖。
+- **「蓋在底下」優於「按 `—` 最小化」**：操作頻繁更新的畫面或 **Chrome 遠端桌面（`remotedesktop.google.com`）** `<canvas>` 時，請保持視窗未被最小化，避免 Chromium 進入省電凍結而暫停繪製。
 
 ---
 
 ## 持續更新與環境診斷
 
 ### 背景無感自動更新（預設啟用）
-- 外掛啟動後會安排背景更新檢查。預設兩次檢查至少相隔 6 小時。只有 Git 安裝位在乾淨的 `main` 分支時才會從 `origin/main` 快轉更新。
-- 有本機修改或無法連線到 GitHub 時，背景更新會略過。
-- 可在 Computer Use 的「設定」關閉自動更新，或調整檢查的最短間隔。填入 `0` 會取消兩次檢查間的最短時間限制。
+- 啟動後將於背景安排檢查，預設每 6 小時從 `origin/main` 執行一次安全的 `git pull --ff-only`（僅在乾淨的 `main` 分支時執行；有本機修改或離線時自動靜默略過）。
+- 可在控制台「**設定**」關閉自動更新或調整間隔（設為 `0` 取消最小時間間隔限制）。
 
-### 立即手動更新（或順便升級 `cua-driver`）
-在 Computer Use 的「環境健檢」選擇「立即更新外掛」，或直接對 Antigravity 說
-> 「幫我更新 `computer-use` 外掛」
+### 立即手動更新或升級 `cua-driver`
+可在控制台「**環境健檢 → 立即更新外掛**」執行，或於 PowerShell 執行：
 
-或在 PowerShell 執行：
 ```powershell
+# 僅更新外掛
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
-```
 
-如果也要順便把底層的 `cua-driver` 一起升級到官方最新版，加上 `-UpgradeDriver`：
-```powershell
+# 更新外掛並一併升級底層 cua-driver
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -UpgradeDriver
 ```
 
-手動更新會在有未提交修改或無法將分支快轉到遠端版本時停止。下載新版本後，完整結束 Antigravity 並從已修補的捷徑重新開啟，以載入新版 Sidecar 和 MCP。從 v1.x 升級後，可從右側面板按「+」加入新版 Computer Use。若原生入口尚未出現，先在「環境健檢」修補捷徑，再用該捷徑重開。
+> 更新完成後，請完整結束 Antigravity 並從已修補的捷徑重新開啟，以載入新版 Sidecar 與 MCP 程序。
 
-### 隨時執行環境健檢
+### 環境健檢、自動化測試與安全卸載
+
 ```powershell
+# 環境健檢
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\doctor.ps1"
-```
 
-### 執行自動化測試
-
-在專案目錄執行。Sidecar 測試使用 Node.js 22.15 以上的 LTS 版本。
-```powershell
+# 自動化測試（Python + Node.js Sidecar + 發行包驗證）
+py -3 -m pytest -v tests
 py -3 -m unittest discover -s tests -v
 node --test tests/test_sidecar.mjs
+node scripts/build-release.mjs dist
+
+# 安全卸載（還原未被其他外掛共用的捷徑參數並清理暫存；加上 -KeepSettings 可保留個人設定）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\uninstall.ps1"
 ```
 
 ---
 
 ## 客製化設定 (`mcp_config.json`)
 
-優先從 Computer Use 的「設定」調整。下列 `mcp_config.json` 環境變數供 MCP 啟動時作為備用設定。
+推薦直接從 Computer Use 的「**設定**」分頁調整（即時寫入 `settings.json` 熱載入）。下列環境變數可於 `mcp_config.json` 作為 MCP 啟動預設與覆寫開關：
 
 | 環境變數 | 預設值 | 說明 |
 | :--- | :--- | :--- |
-| `CUA_GLOW_COLOR` | `"auto"` | 自動與 `cua-driver` 虛擬游標同色（`agy-cursor` → `#4CCCE0`），也可指定任意 `#RRGGBB` 色碼（如 `"#A855F7"`） |
-| `CUA_GLOW_HOLD_SEC` | `"3.5"` | 桌面視窗最後一次操作後維持發光外框的秒數（Chrome 分頁模式會至少維持 `9.0` 秒，且支援背景遮擋「切回才開始倒數」） |
-| `CUA_EXCLUDE_FROM_CAPTURE` | `"false"` | 預設允許螢幕截圖／錄影拍到圓角螢光外框與代理游標以便驗證；設為 `"true"` 則啟用 `WDA_EXCLUDEFROMCAPTURE` 於截圖中自動隱形 |
-| `CUA_AUTO_UPDATE` | `"true"` | 啟動時背景自動 `git pull --ff-only` 更新外掛（設為 `"false"` 可關閉） |
-| `CUA_AUTO_UPDATE_INTERVAL_HOURS` | `"6"` | 背景自動檢查更新的最小間隔小時數 |
-| `CUA_AUTO_ALLOW_DEBUGGING` | `"true"` | 連線 Chrome 時，用電腦操作點擊「允許遠端偵錯嗎？」的「允許」。設為 `"0"` 則改由使用者自己按 |
-
-> 單獨測試某個視窗 HWND 的圓角螢光外框效果：
-> ```powershell
-> py -3 "$env:USERPROFILE\.gemini\config\plugins\computer-use\bin\cua_window_glow_proxy.py" --test-hwnd <window_id> agy-cursor
-> ```
+| `CUA_GLOW_COLOR` | `"auto"` | 與 `cua-driver` 虛擬游標同色（`agy-cursor` → `#4CCCE0`），或指定 `#RRGGBB` 色碼（如 `"#A855F7"`） |
+| `CUA_GLOW_HOLD_SEC` | `"3.5"` | 視窗最後操作後維持光暈外框的秒數（Chrome 分頁至少維持 `9.0` 秒並支援前景揭曉倒數） |
+| `CUA_EXCLUDE_FROM_CAPTURE` | `"false"` | 設為 `"true"` 時啟用 `WDA_EXCLUDEFROMCAPTURE`，使光暈與代理游標在截圖與錄影中隱形 |
+| `CUA_AUTO_UPDATE` | `"true"` | 啟動時背景自動執行 `git pull --ff-only`（設為 `"false"` 關閉） |
+| `CUA_AUTO_UPDATE_INTERVAL_HOURS` | `"6"` | 背景檢查更新的最小間隔小時數 |
+| `CUA_AUTO_ALLOW_DEBUGGING` | `"true"` | 連線 Chrome 或 `chrome-devtools` 等待授權時，於背景點擊「允許遠端偵錯嗎？」的「允許」（設為 `"0"` 改回手動） |
 
 ---
 
@@ -144,47 +158,79 @@ node --test tests/test_sidecar.mjs
 
 ```text
 antigravity-computer-use/
-├── plugin.json                      # Antigravity 外掛清單與版本
-├── mcp_config.json                  # cua-driver 與 chrome-devtools (雙通道螢光代理) MCP 設定
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.1.0)
+├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
-│   ├── cua_window_glow_proxy.py     # 高 DPI 圓角內外光暈、60 FPS 跨分頁防漏守衛、@ 分頁同步與自癒代理層
-│   ├── cua_cdp_rescue.py            # 純標準庫 CDP WebSocket 救援通道 (<canvas>/遠端桌面座標操控與虛擬游標)
-│   └── cua_devtools_glow_proxy.py   # chrome-devtools MCP 分頁感知圓角光暈與虛擬游標包裝代理
-├── sidecars/control-panel/          # 設定、健檢、即時目標與原生 @ 選單
-├── rules/
-│   └── AGENTS.md                    # 背景優先、Z-Order 鎖定、Qt/LINE 鍵盤與外部動作安全規則
+│   ├── cua_window_glow_proxy.py        # 高 DPI 圓角霓虹外框、60 FPS 防漏守衛、設定熱載入與 ID 自癒代理
+│   ├── cua_cdp_rescue.py               # 本機 CDP WebSocket 救援通道 (<canvas>/遠端桌面座標操控)
+│   └── cua_devtools_glow_proxy.py      # chrome-devtools MCP 分頁感知光暈代理與授權協調
+├── sidecars/control-panel/             # 官方 Sidecar 控制台與原生 @cu: / 左側欄 / 中央設定頁整合
+│   ├── sidecar.json                    # Sidecar 註冊定義
+│   ├── main.mjs                        # Sidecar HTTP API 與 CDP 宿主啟動器
+│   ├── ui/panel.html                   # Geist 極簡黑白灰右側輔助面板 UI
+│   └── lib/                            # settings / targets / chrome-discovery / chrome-allow / native-*
+├── rules/AGENTS.md                     # 背景優先、Z-Order 鎖定、Qt/LINE 與外部動作安全規則
 ├── skills/
-│   ├── computer-use-setup/SKILL.md  # 環境診斷、修復、版本更新技能
-│   └── cua-driver/                  # cua-driver 完整桌面與瀏覽器操控手冊
+│   ├── computer-use-guide/SKILL.md     # /computer-use-guide 互動教學技能
+│   ├── computer-use-setup/SKILL.md     # 環境診斷、修復與版本更新技能
+│   └── cua-driver/                     # cua-driver 完整操作參考手冊
 ├── scripts/
-│   ├── install.ps1                  # 一鍵自動安裝腳本
-│   ├── update.ps1                   # 一鍵持續更新腳本
-│   ├── doctor.ps1                   # 環境健檢與 Python 模組語法/載入驗證腳本
-│   └── uninstall.ps1                # 捷徑還原與外掛資料清理
-├── INSTALL_FOR_AGENT.md             # 專給其他電腦 Antigravity 執行的自動部署手冊
-├── CHANGELOG.md                     # 版本異動紀錄
-└── assets/logo.svg                  # 外掛圖示
+│   ├── install.ps1                     # 一鍵全自動安裝與捷徑修補腳本
+│   ├── update.ps1                      # 手動更新外掛與升級 cua-driver 腳本
+│   ├── doctor.ps1                      # 完整環境健檢腳本
+│   ├── uninstall.ps1                   # 安全卸載與捷徑還原腳本
+│   └── build-release.mjs               # Release ZIP 與 SHA-256 打包腳本
+├── tests/                              # Python (unittest/pytest) 與 Node.js (node:test) 隔離測試套件
+├── docs/INSTALL_AGENT_EN.md            # 英文版 Agent 自動安裝手冊
+├── INSTALL_FOR_AGENT.md                # 繁體中文版 Agent 自動安裝手冊
+├── README_EN.md                        # English README
+└── CHANGELOG.md                        # 完整版本異動紀錄
 ```
+
+---
+
+## 更新紀錄
+
+完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
+
+- **v2.1.0**：連線 Chrome 遠端偵錯（含 `chrome-devtools` 等待授權時）支援透過 `cua-driver` 在背景自動點擊「允許遠端偵錯嗎？」裡的「允許」（`CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。
+- **v2.0.1**：新增 `/computer-use-guide` 互動教學技能與首次安裝提示；Chrome 分頁查詢逾時後保留已核准的偵錯 WebSocket 供重新整理沿用。
+- **v2.0.0**：推出官方 **Computer Use Sidecar** 統一控制台（中央設定頁＋右側面板＋熱載入）、原生 `@` / `@cu:` 分頁與 Windows 桌面視窗選取器、網站／應用程式圖示、中文視窗標題修正，並與 Agy Powertools 安全共存。
+
+<details>
+<summary>查看 v1.x 歷史版本摘要（v1.0.0 - v1.4.1）</summary>
+
+- **v1.4.1**：補齊虛擬 MCP 工具標準 `annotations`、新增隔離 Python 自動化測試套件與 GitHub Actions Windows CI。
+- **v1.4.0**：新增多視窗 `heuristic` 與 Chrome 遠端桌面 `<canvas>` 本機 CDP 救援通道（`cua_cdp_rescue.py`）、`chrome-devtools` 視覺代理（`cua_devtools_glow_proxy.py`）、DPI 自適應雙向霓虹光暈與 60 FPS 跨分頁防漏守衛。
+- **v1.3.1**：新增跨刷新持久 `stable_id` 與過期 `tab_id` / `target_id` 自動重映射，解決分頁重整後綁定失效問題。
+- **v1.3.0**：新增 `● 瀏覽中` 即時分頁標記、`@chrome-tab-current` 與 Geist 側邊欄分頁選擇器即時刷新切換。
+- **v1.2.0**：新增安全護欄驅動的背景無感 `git pull --ff-only` 自動更新。
+- **v1.1.0**：Geist 黑白灰介面重構、Favicon Data-URI 記憶體快取解析與多視窗分組。
+- **v1.0.0**：首版發佈 Windows 背景視窗操控、`existing-profile` Chrome 分頁感知與 Z-Order 霓虹外框。
+
+</details>
 
 ---
 
 ## 常見問題排錯（FAQ）
 
 1. **`chrome-devtools` 顯示 `Could not find DevToolsActivePort`**
-   - 保持 Chrome 開啟，在 `chrome://inspect/#remote-debugging` 勾選「允許遠端偵錯」，再從 Computer Use → 即時目標按「連線 Chrome」。外掛會點擊「允許遠端偵錯嗎？」的「允許」；若沒有自動完成，再手動按一次。
+   - 保持 Chrome 開啟，於 `chrome://inspect/#remote-debugging` 勾選「允許遠端偵錯」，再於 Computer Use 的「即時目標」點擊「連線 Chrome」。外掛會在背景協助點擊「允許」，若對話框仍存在請手動點一次。
 2. **需要操控「以系統管理員身分執行」的視窗**
-   - 請以「系統管理員身分」開一次 PowerShell 執行：
+   - 以「系統管理員身分」開啟 PowerShell 執行一次：
      ```powershell
      cua-driver autostart enable
      cua-driver autostart kick
      ```
-3. **左側 Computer Use 或原生 `@` 選單沒有出現**
-   - 在右側 Computer Use 的「環境健檢」檢查 Antigravity 除錯埠。按「修補除錯埠捷徑」，完整結束 Antigravity 並用已修補的捷徑重開。在「設定」確認原生選單與左側入口都已啟用。
+3. **左側「Computer Use」或原生 `@` 選單沒有出現**
+   - 至右側面板「Computer Use → 環境健檢」檢查 Antigravity 除錯埠狀態；點擊「修補除錯埠捷徑」後完整結束 Antigravity，再用已修補的捷徑重開，並確認「設定」內的對應開關已開啟。
 4. **`scripts/doctor.ps1` 提示找不到 `py -3`**
-   - 執行 `winget install --id Python.Python.3.12 -e` 安裝官方 Python 與 Launcher。重新開啟 PowerShell，確認 `py -3 --version` 可以執行。
-5. **如何貢獻或二次開發？**
-   - 直接在 `%USERPROFILE%\.gemini\config\plugins\computer-use` 修改並即時測試，確認無誤後即可 `git commit` / `git push` 或發起 Pull Request！
+   - 執行 `winget install --id Python.Python.3.12 -e` 安裝官方 Python 與 Launcher，重開終端機確認 `py -3 --version` 可正常執行。
+5. **如何回報問題或參與貢獻？**
+   - 歡迎透過 [GitHub Issues](https://github.com/novoicefire/antigravity-computer-use/issues) 使用表單回報（建議附上 `scripts/doctor.ps1` 輸出與環境版本），或於本機修改測試通過後提交 Pull Request！
 
-## License
+---
 
-[MIT](./LICENSE)
+## 授權協議
+
+本專案採用 [MIT License](./LICENSE) 開源授權。

@@ -1,0 +1,66 @@
+name: 問題回報 / Bug Report
+description: 回報外掛功能異常、安裝失敗、Chrome 授權問題或 Antigravity 升級後的相容性問題 (Report a bug, setup failure, or compatibility issue)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: 作業系統 / Operating System
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: agy_version
+    attributes:
+      label: Antigravity 版本 / Antigravity Version
+      placeholder: 例如 / e.g. 2.38.0
+    validations:
+      required: true
+
+  - type: input
+    id: chrome_version
+    attributes:
+      label: Chrome 版本（選填）/ Chrome Version (Optional)
+      placeholder: 例如 / e.g. 144.0.0.0
+    validations:
+      required: false
+
+  - type: input
+    id: plugin_version
+    attributes:
+      label: Computer Use 外掛版本 / Plugin Version
+      placeholder: 例如 / e.g. 2.1.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 問題描述 / Problem Description
+      description: 請說明實際發生的狀況與預期行為。(Describe what happened and what you expected to happen.)
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟 / Steps to Reproduce
+      placeholder: |
+        1. 開啟 / Open ...
+        2. 點擊 / Click ...
+        3. 發生 / Error ...
+    validations:
+      required: false
+
+  - type: textarea
+    id: doctor_output
+    attributes:
+      label: 環境健檢輸出或錯誤訊息（選填）/ doctor.ps1 Output or Logs (Optional)
+      description: 可執行 `scripts/doctor.ps1` 並貼上結果，請注意移除個人路徑或敏感資訊。(Paste output from `scripts/doctor.ps1`, redacting any personal info.)
+    validations:
+      required: false

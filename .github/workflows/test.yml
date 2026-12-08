@@ -34,7 +34,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run Sidecar Node.js tests and syntax check
+      - name: Run Sidecar Node.js tests, syntax checks, and release build verification
         run: |
+          node --check sidecars/control-panel/lib/native-bindings.js
+          node --check sidecars/control-panel/lib/native-page.js
           node --check sidecars/control-panel/lib/native-injector.js
           node --test tests/test_sidecar.mjs
+          node scripts/build-release.mjs dist
