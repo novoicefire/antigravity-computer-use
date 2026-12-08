@@ -36,7 +36,7 @@
 | :--- | :--- |
 | **Background Desktop Control** | Operates supported Windows apps and controls via `cua-driver` (Windows UI Automation + background `PostMessage` + synthetic-pen injection) without stealing your physical cursor or foreground window focus. |
 | **Logged-in Chrome Tab Awareness** | Uses `existing-profile` and `--autoConnect` against your everyday Chrome session (preserving logins, cookies, and extensions), allowing background actions and CDP screenshots even when other windows cover Chrome or you switch tabs. |
-| **Native `@` &amp; `@cu:` Target Picker** | Type `@` and select **Computer Use** (or type `@cu:`) in the chat composer to pick open Chrome tabs and Windows desktop windows with real site/app icons and a live viewing badge. Inserts native `@` context pills without polluting `rules/` (with optional fallback to legacy rule files when Antigravity's debug port is unavailable). |
+| **Native `@` &amp; `@cu:` Target Picker** | Type `@` and select **Computer Use** (or type `@cu:`) to pick open Chrome tabs and Windows desktop windows. When Chrome is not connected, the same list shows **Connect Chrome**; choosing it starts the connection instead of inserting text. |
 | **Unified Control Panel** | Provides both a left-sidebar **Computer Use** page and a right-hand Sidecar auxiliary pane with hot-reloaded glow/cursor settings, live glow preview, environment health checks, live targets, and one-click updates. |
 | **High-DPI Glow &amp; 60 FPS Tab Guard** | Renders DPI-scaled inner/outer rounded neon borders (`agy-cursor` → `#4CCCE0`) pinned strictly above the target window's Z-order; monitors Chrome's active tab title at 60 FPS (`<16ms`) and hides overlays immediately when switching away. |
 | **Background Chrome Debug Approval** | **New in v2.1.0**: When connecting to Chrome or while `chrome-devtools` waits for authorization, the plugin clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog in the background without moving your mouse (never clicks Deny or web page permission prompts; set `CUA_AUTO_ALLOW_DEBUGGING=0` to disable). |
@@ -158,7 +158,7 @@ Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `set
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.1.0)
+├── plugin.json                         # Plugin manifest & version (v2.1.1)
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # High-DPI glow border, 60 FPS tab guard, hot-reload settings & ID self-healing
@@ -181,6 +181,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.1.1**: The `@` / `@cu:` picker shows Connect Chrome, Reconnect Chrome, or a disabled hint when remote debugging is off. Choosing it does not start an AI turn and does not insert text; the plugin clicks only Allow on "Allow remote debugging?". An open menu reloads into the live tab list without changing the typed `@cu:`. A virtual cursor that floats above the foreground app is moved back to that dialog's layer; cursors already behind the foreground stay put.
 - **v2.1.0**: Automatically clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog in the background via `cua-driver` when connecting or waiting on `chrome-devtools` (`CUA_AUTO_ALLOW_DEBUGGING=0` to revert to manual).
 - **v2.0.1**: Added `/computer-use-guide` interactive tutorial skill and first-install prompt; preserved approved Chrome debugging WebSocket across query timeouts.
 - **v2.0.0**: Unified **Computer Use Sidecar** control panel (central settings page + right pane + hot-reload), native `@` / `@cu:` picker for Chrome tabs and Windows windows, cached site/app icons, UTF-8 Chinese window title support, and safe coexistence with Agy Powertools.

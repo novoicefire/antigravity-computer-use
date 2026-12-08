@@ -30,10 +30,13 @@ import {
 import { buildInjectedBundle, extractDeclaredNames, startCdpNativeHost } from '../sidecars/control-panel/lib/cdp-host.mjs';
 import { readChromeFavicons } from '../sidecars/control-panel/lib/chrome-favicons.mjs';
 import { createChromeTabDiscovery } from '../sidecars/control-panel/lib/chrome-discovery.mjs';
+import { chromeMentionConnectOffer, chromeMentionKindVisible } from '../sidecars/control-panel/lib/chrome-mention.mjs';
 import {
   findRemoteDebuggingAllowButton,
   isChromeApprovalWindow,
   runRemoteDebuggingApproval,
+  selectCursorOverlaysInsideDialog,
+  selectAllowCursorOverlays,
 } from '../sidecars/control-panel/lib/chrome-allow.mjs';
 import { startControlPanelSidecar } from '../sidecars/control-panel/main.mjs';
 import { runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
@@ -130,6 +133,23 @@ test('launcher debug arg injection and removal are idempotent', () => {
   assert.equal(injectDebugArg('--foo'), `--foo ${DEBUG_FLAG}`);
   assert.equal(injectDebugArg(`--foo ${DEBUG_FLAG}`), `--foo ${DEBUG_FLAG}`);
   assert.equal(removeDebugArg(`--foo ${DEBUG_FLAG} --bar`), '--foo --bar');
+});
+
+test('chat mention offers a Chrome connect action until the browser is connected', () => {
+  assert.equal(chromeMentionConnectOffer('connected'), null);
+  assert.equal(chromeMentionConnectOffer('approval-required').label, '連線 Chrome');
+  assert.equal(chromeMentionConnectOffer('approval-required').actionable, true);
+  assert.equal(chromeMentionConnectOffer('not-enabled').actionable, false);
+  assert.equal(chromeMentionConnectOffer('unavailable').actionable, true);
+  assert.equal(chromeMentionKindVisible('chrome-connect', 'chrome'), true);
+  assert.equal(chromeMentionKindVisible('chrome-connect', 'win'), false);
+  assert.equal(chromeMentionKindVisible('window', ''), true);
+
+  const bundle = buildInjectedBundle({ declaredNames: [], settings: DEFAULT_SETTINGS, panelUrl: 'http://127.0.0.1:9/' });
+  assert.match(bundle, /function chromeMentionConnectOffer/);
+  assert.match(bundle, /function refreshOpenComputerUseMention/);
+  assert.doesNotMatch(bundle, /^\s*export\s+\{/m);
+  assert.match(bundle, /opt\.action = \(\) => \{ void connectChromeFromMention\(\); \}/);
 });
 
 test('cdp-host extracts declared symbols and builds modular v2 bundle cleanly', async () => {
@@ -464,8 +484,57 @@ test('remote debugging approval clicks only the browser Allow button', async () 
   const click = calls.find(call => call.tool === 'click');
   assert.equal(click.args.element_token, 's00000003:2');
   assert.equal(click.args.delivery_mode, 'background');
-  assert.equal(click.args.session, 'agy-cursor');
+  assert.equal(click.args.session, 'agy-chrome-allow');
+  assert.equal(click.args.target, undefined);
+  assert.equal(click.args.ui_tree_revision, undefined);
   assert.equal(calls.some(call => call.tool === 'click' && call.args.element_token !== 's00000003:2'), false);
+
+  const dialogBounds = { x: 978, y: 204, width: 924, height: 500 };
+  assert.deepEqual(selectCursorOverlaysInsideDialog([
+    { hwnd: 11, x: 1400, y: 400, width: 24, height: 24 },
+    { hwnd: 22, x: 10, y: 10, width: 24, height: 24 },
+    { hwnd: 33, x: 1890, y: 400, width: 40, height: 20 },
+  ], dialogBounds), [11]);
+  assert.deepEqual(selectAllowCursorOverlays([
+    { hwnd: 11, x: 1400, y: 400, width: 24, height: 24, z: 1 },
+    { hwnd: 22, x: 10, y: 10, width: 24, height: 24, z: 1 },
+    { hwnd: 33, x: 0, y: 0, width: 2880, height: 1620, z: 1 },
+    { hwnd: 44, x: 0, y: 0, width: 2880, height: 1620, z: 20 },
+    { hwnd: 55, x: 3000, y: 0, width: 1920, height: 1080, z: 1 },
+  ], dialogBounds, { foregroundZ: 10 }), [11, 33]);
+  assert.deepEqual(selectCursorOverlaysInsideDialog([{ hwnd: 1, x: 0, y: 0, width: 10, height: 10 }], null), []);
+
+  const watched = [];
+  let resolveDialog;
+  const dialogDone = new Promise(resolve => { resolveDialog = resolve; });
+  await runRemoteDebuggingApproval({
+    done: dialogDone,
+    sleep: async () => {},
+    pinCursor: {
+      watch(hwnd) { watched.push(hwnd); },
+      stop() {},
+    },
+    callTool: async tool => {
+      if (tool === 'list_windows') {
+        return {
+          windows: [
+            { app_name: 'chrome.exe', title: '允許遠端偵錯嗎？', pid: 9, window_id: 39192594, minimized: false, is_on_screen: true },
+            { app_name: 'chrome.exe', title: 'Example - Google Chrome', pid: 9, window_id: 70, minimized: false, is_on_screen: true },
+          ],
+        };
+      }
+      if (tool === 'get_window_state') {
+        resolveDialog();
+        return {
+          window_title: '允許遠端偵錯嗎？',
+          elements: [{ label: '允許', role: 'Button', element_token: 's00000016:3', enabled: true }],
+        };
+      }
+      return { ok: true };
+    },
+  });
+  assert.ok(watched.includes(39192594));
+  assert.equal(watched.includes(70), false);
 
   const ac = new AbortController();
   const skipped = [];
@@ -485,6 +554,25 @@ test('remote debugging approval clicks only the browser Allow button', async () 
     },
   });
   assert.equal(skipped.includes('click'), false);
+
+  let nativeDone;
+  const nativeFinished = new Promise(resolve => { nativeDone = resolve; });
+  const nativeCalls = [];
+  const nativeResult = await runRemoteDebuggingApproval({
+    done: nativeFinished,
+    sleep: async () => {},
+    clickNative: async () => {
+      nativeCalls.push('uia');
+      nativeDone();
+      return 'clicked';
+    },
+    callTool: async tool => {
+      nativeCalls.push(tool);
+      return { windows: [] };
+    },
+  });
+  assert.equal(nativeResult.clicks, 1);
+  assert.deepEqual(nativeCalls, ['uia']);
 });
 
 test('health check recognizes Chrome with and without HTTP tab discovery', async t => {
@@ -582,9 +670,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.0' });
-    assert.equal(res.version, '2.1.0');
-    assert.equal(res.zipName, 'computer-use-v2.1.0.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.1' });
+    assert.equal(res.version, '2.1.1');
+    assert.equal(res.zipName, 'computer-use-v2.1.1.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 

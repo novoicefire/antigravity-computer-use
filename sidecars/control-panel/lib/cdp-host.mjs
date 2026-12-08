@@ -21,6 +21,7 @@ const THIS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const BINDINGS_PATH = join(THIS_DIR, 'native-bindings.js');
 const PAGE_PATH = join(THIS_DIR, 'native-page.js');
 const INJECTOR_PATH = join(THIS_DIR, 'native-injector.js');
+const MENTION_PATH = join(THIS_DIR, 'chrome-mention.mjs');
 const HOST_BINDING = '__computerUseHost';
 const STARTUP_RETRY_MS = 200;
 const STARTUP_RETRY_WINDOW_MS = 10000;
@@ -130,7 +131,8 @@ export function buildInjectedBundle({ declaredNames, settings, panelUrl, version
   const bindingsCode = readFileSync(BINDINGS_PATH, 'utf8');
   const pageCode = readFileSync(PAGE_PATH, 'utf8');
   const injectorCode = readFileSync(INJECTOR_PATH, 'utf8');
-  const combined = `${bindingsCode}\n${pageCode}\n${injectorCode}`;
+  const mentionCode = readFileSync(MENTION_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
+  const combined = `${mentionCode}\n${bindingsCode}\n${pageCode}\n${injectorCode}`;
   const bundleHash = createHash('sha256').update(combined).digest('hex').slice(0, 16);
   return [
     `globalThis.__computerUseConfig = ${JSON.stringify({

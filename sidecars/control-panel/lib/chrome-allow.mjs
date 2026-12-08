@@ -4,10 +4,11 @@
 
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { findCuaDriverBinary } from './doctor.mjs';
 
-export const SESSION = 'agy-cursor';
+export const SESSION = 'agy-chrome-allow';
+const PIN_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'pin_allow_cursor.py');
 export const TREE_QUERY = '允許遠端偵錯|允许远程调试|Allow remote debugging|remote debugging|允許|允许|Allow';
 
 const TITLE_RE = /允許遠端偵錯|允许远程调试|允許遠程調試|allow remote debugging|remote debugging/i;
@@ -19,6 +20,128 @@ export function isRemoteDebuggingTitle(text) {
 export function isAllowButtonLabel(text) {
   const label = String(text || '').replace(/\s+/g, '').toLowerCase();
   return label === 'allow' || label === '允許' || label === '允许';
+}
+
+export function selectCursorOverlaysInsideDialog(overlays, dialog) {
+  const left = Number(dialog?.x);
+  const top = Number(dialog?.y);
+  const width = Number(dialog?.width);
+  const height = Number(dialog?.height);
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return [];
+  const right = left + width;
+  const bottom = top + height;
+  const selected = [];
+  for (const overlay of overlays || []) {
+    const x = Number(overlay?.x);
+    const y = Number(overlay?.y);
+    const w = Number(overlay?.width);
+    const h = Number(overlay?.height);
+    if (![x, y, w, h].every(Number.isFinite) || w < 0 || h < 0) continue;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    if (cx >= left && cx < right && cy >= top && cy < bottom) selected.push(overlay.hwnd);
+  }
+  return selected;
+}
+
+export function selectAllowCursorOverlays(overlays, dialog, { foregroundZ } = {}) {
+  const left = Number(dialog?.x);
+  const top = Number(dialog?.y);
+  const width = Number(dialog?.width);
+  const height = Number(dialog?.height);
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return [];
+  const right = left + width;
+  const bottom = top + height;
+  const dialogCenterX = left + width / 2;
+  const dialogCenterY = top + height / 2;
+  const selected = [];
+  for (const overlay of overlays || []) {
+    const x = Number(overlay?.x);
+    const y = Number(overlay?.y);
+    const w = Number(overlay?.width);
+    const h = Number(overlay?.height);
+    if (![x, y, w, h].every(Number.isFinite) || w < 0 || h < 0) continue;
+    const cursorInside = (x + w / 2) >= left && (x + w / 2) < right && (y + h / 2) >= top && (y + h / 2) < bottom;
+    const coversDialog = dialogCenterX >= x && dialogCenterX < x + w && dialogCenterY >= y && dialogCenterY < y + h;
+    if (!cursorInside && !coversDialog) continue;
+    const aboveForeground = overlay?.topmost === true
+      || (Number.isFinite(foregroundZ) && Number.isFinite(overlay?.z) && overlay.z < foregroundZ);
+    if (!aboveForeground) continue;
+    selected.push(overlay.hwnd);
+  }
+  return selected;
+}
+
+export function startAllowCursorPin({ spawnImpl = spawn, scriptPath = PIN_SCRIPT } = {}) {
+  let child = null;
+  let failed = false;
+  let stopped = false;
+  let readyPromise = null;
+  const ensure = () => {
+    if (readyPromise || stopped) return readyPromise || Promise.resolve();
+    if (failed) return Promise.resolve();
+    readyPromise = new Promise(resolveReady => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolveReady();
+      };
+      const timer = setTimeout(finish, 800);
+      try {
+        child = spawnImpl('py', ['-3', scriptPath], {
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'ignore'],
+        });
+      } catch {
+        failed = true;
+        child = null;
+        clearTimeout(timer);
+        finish();
+        return;
+      }
+      child.stdout?.on('data', chunk => {
+        if (String(chunk).includes('ready')) {
+          clearTimeout(timer);
+          finish();
+        }
+      });
+      child.on('error', () => {
+        failed = true;
+        child = null;
+        clearTimeout(timer);
+        finish();
+      });
+      child.on('exit', () => {
+        child = null;
+      });
+    });
+    return readyPromise;
+  };
+  return {
+    ready() {
+      return ensure();
+    },
+    watch(hwnd) {
+      const id = Number(hwnd);
+      if (!Number.isInteger(id) || id <= 0 || stopped) return;
+      ensure();
+      try { child?.stdin?.write(`${id}\n`); } catch {}
+    },
+    stop() {
+      stopped = true;
+      const proc = child;
+      child = null;
+      if (!proc) return;
+      try {
+        proc.stdin?.write('stop\n');
+        proc.stdin?.end();
+      } catch {}
+      setTimeout(() => {
+        try { proc.kill(); } catch {}
+      }, 400);
+    },
+  };
 }
 
 export function isChromeApprovalWindow(win) {
@@ -104,6 +227,137 @@ function parseToolResult(stdout) {
   return {};
 }
 
+const UIA_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$titles = @($env:CUA_ALLOW_TITLES -split [char]10 | Where-Object { $_ })
+$buttons = @($env:CUA_ALLOW_BUTTONS -split [char]10 | Where-Object { $_ })
+function Test-Title([string]$name) {
+  if (-not $name) { return $false }
+  foreach ($t in $titles) {
+    if ($name.IndexOf($t, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  }
+  return $false
+}
+function Test-Allow([string]$name) {
+  $n = ([string]$name -replace '\\s', '').ToLower()
+  foreach ($b in $buttons) { if ($n -eq $b.ToLower()) { return $true } }
+  return $false
+}
+function Invoke-Allow($el) {
+  try {
+    $pattern = $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    $pattern.Invoke()
+    return $true
+  } catch { return $false }
+}
+$chrome = @{}
+Get-Process -Name chrome, msedge -ErrorAction SilentlyContinue | ForEach-Object { $chrome[[int]$_.Id] = $true }
+if ($chrome.Count -eq 0) { Write-Output 'miss'; exit 0 }
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$windowType = New-Object System.Windows.Automation.PropertyCondition (
+  [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+  [System.Windows.Automation.ControlType]::Window)
+$windows = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, $windowType))
+$targets = @()
+foreach ($win in $windows) {
+  try { $cur = $win.Current } catch { continue }
+  if (-not $chrome.ContainsKey([int]$cur.ProcessId)) { continue }
+  $targets += $win
+}
+$dialogFirst = @($targets | Where-Object { Test-Title $_.Current.Name })
+$rest = @($targets | Where-Object { -not (Test-Title $_.Current.Name) })
+foreach ($win in @($dialogFirst + $rest)) {
+  $queue = New-Object System.Collections.Generic.Queue[object]
+  $queue.Enqueue(@{ El = $win; Depth = 0; Parent = -1 })
+  $nodes = @{}
+  $titleIds = New-Object System.Collections.Generic.List[int]
+  $buttonIds = New-Object System.Collections.Generic.List[int]
+  $nextId = 0
+  $windowIsDialog = $false
+  try { $windowIsDialog = Test-Title $win.Current.Name } catch {}
+  while ($queue.Count -gt 0 -and $nextId -lt 800) {
+    $item = $queue.Dequeue()
+    if ($item.Depth -gt 18) { continue }
+    $el = $item.El
+    try { $cur = $el.Current } catch { continue }
+    $type = [string]$cur.ControlType.ProgrammaticName
+    if ($type -eq 'ControlType.Document') { continue }
+    $id = $nextId
+    $nextId++
+    $nodes[$id] = @{ Name = [string]$cur.Name; Parent = [int]$item.Parent; El = $el }
+    if (Test-Title $cur.Name) { $titleIds.Add($id) }
+    if ($type -eq 'ControlType.Button' -and $cur.IsEnabled -and (Test-Allow $cur.Name)) { $buttonIds.Add($id) }
+    $children = $el.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($child in $children) {
+      $queue.Enqueue(@{ El = $child; Depth = ($item.Depth + 1); Parent = $id })
+    }
+  }
+  $chosen = $null
+  foreach ($bid in $buttonIds) {
+    $parent = [int]$nodes[$bid].Parent
+    $seen = @{}
+    $rooted = $windowIsDialog
+    while ($parent -ge 0 -and -not $seen.ContainsKey($parent)) {
+      $seen[$parent] = $true
+      if (Test-Title $nodes[$parent].Name) { $rooted = $true; break }
+      $parent = [int]$nodes[$parent].Parent
+    }
+    if ($rooted) { if ($chosen) { $chosen = 'ambiguous'; break }; $chosen = $nodes[$bid].El }
+  }
+  if ($chosen -eq 'ambiguous') { continue }
+  if (-not $chosen -and $buttonIds.Count -eq 1 -and ($windowIsDialog -or $titleIds.Count -gt 0)) {
+    $chosen = $nodes[$buttonIds[0]].El
+  }
+  if ($chosen -and (Invoke-Allow $chosen)) { Write-Output 'clicked'; exit 0 }
+}
+Write-Output 'miss'
+`;
+
+export function createUiaAllowClicker({ spawnImpl = spawn, timeoutMs = 12000 } = {}) {
+  return function clickAllow() {
+    return new Promise((resolvePromise, reject) => {
+      let child;
+      try {
+        child = spawnImpl('powershell.exe', ['-NoProfile', '-Sta', '-NonInteractive', '-Command', '-'], {
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            CUA_ALLOW_TITLES: ['允許遠端偵錯', '允许远程调试', 'Allow remote debugging', 'remote debugging'].join('\n'),
+            CUA_ALLOW_BUTTONS: ['允許', '允许', 'Allow'].join('\n'),
+          },
+        });
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const out = [];
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error('UIA allow click timed out'));
+      }, timeoutMs);
+      child.stdout?.on('data', chunk => out.push(chunk));
+      child.on('error', err => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.on('close', code => {
+        clearTimeout(timer);
+        const text = Buffer.concat(out).toString('utf8');
+        if (code !== 0) {
+          reject(new Error(text.trim() || 'UIA allow click failed'));
+          return;
+        }
+        resolvePromise(text.includes('clicked') ? 'clicked' : 'miss');
+      });
+      child.stdin?.write(UIA_SCRIPT);
+      child.stdin?.end();
+    });
+  };
+}
+
 export function createCuaDriverCaller({ binary, spawnImpl = spawn, timeoutMs = 20000 } = {}) {
   return function callTool(tool, args) {
     const payload = JSON.stringify(args ?? {});
@@ -148,6 +402,8 @@ export async function runRemoteDebuggingApproval({
   done,
   env = process.env,
   callTool,
+  clickNative,
+  pinCursor,
   sleep = ms => new Promise(resolvePromise => setTimeout(resolvePromise, ms)),
   maxMs = 50000,
   now = Date.now,
@@ -157,7 +413,13 @@ export async function runRemoteDebuggingApproval({
     const binary = findCuaDriverBinary({ env });
     return binary ? createCuaDriverCaller({ binary }) : null;
   })();
-  if (!invoke) return { clicks: 0 };
+  const native = clickNative !== undefined
+    ? clickNative
+    : (callTool || process.platform !== 'win32' ? null : createUiaAllowClicker());
+  if (!invoke && !native) return { clicks: 0 };
+  const pin = pinCursor !== undefined
+    ? pinCursor
+    : (callTool || process.platform !== 'win32' ? null : startAllowCursorPin());
 
   let finished = false;
   if (done) {
@@ -172,46 +434,65 @@ export async function runRemoteDebuggingApproval({
   let idlePasses = 0;
   const started = now();
 
+  try {
+  if (pin?.ready) await pin.ready();
   while (!signal?.aborted && !finished && clicks < 6 && now() - started < maxMs) {
     try {
-      const listed = await invoke('list_windows', {
-        app: 'chrome',
-        on_screen_only: true,
-        session: SESSION,
-      });
-      const windows = (Array.isArray(listed?.windows) ? listed.windows : [])
-        .filter(isChromeApprovalWindow)
-        .sort((a, b) => Number(isRemoteDebuggingTitle(b.title)) - Number(isRemoteDebuggingTitle(a.title)));
       let clickedThisPass = false;
-      for (const win of windows) {
-        if (signal?.aborted || finished || clicks >= 6) break;
-        const state = await invoke('get_window_state', {
-          pid: win.pid,
-          window_id: win.window_id,
-          query: TREE_QUERY,
-          include_screenshot: false,
-          tree_format: 'elements',
-          timeout_ms: 8000,
+      if (native) {
+        try {
+          const nativeResult = await native();
+          if (nativeResult === 'clicked') {
+            clicks += 1;
+            clickedThisPass = true;
+          }
+        } catch {
+          // 系統介面找不到對話框時，仍改由 cua-driver 點。
+        }
+      }
+      if (!clickedThisPass && invoke) {
+        const listed = await invoke('list_windows', {
+          app: 'chrome',
+          on_screen_only: true,
           session: SESSION,
         });
-        const button = findRemoteDebuggingAllowButton({
-          windowTitle: state?.window_title || win.title,
-          elements: state?.elements,
-          observations: state?.observations,
-        });
-        if (!button) continue;
-        const click = {
-          pid: win.pid,
-          element_token: button.elementToken,
-          delivery_mode: 'background',
-          session: SESSION,
-          target: { kind: 'window', pid: win.pid, window_id: win.window_id },
-        };
-        if (Number.isInteger(state?.ui_tree_revision)) click.ui_tree_revision = state.ui_tree_revision;
-        await invoke('click', click);
-        clicks += 1;
-        clickedThisPass = true;
-        break;
+        const windows = (Array.isArray(listed?.windows) ? listed.windows : [])
+          .filter(isChromeApprovalWindow)
+          .sort((a, b) => Number(isRemoteDebuggingTitle(b.title)) - Number(isRemoteDebuggingTitle(a.title)));
+        const dialogWin = windows.find(win => isRemoteDebuggingTitle(win.title));
+        if (dialogWin) {
+          try { pin?.watch?.(dialogWin.window_id); } catch {}
+        }
+        for (const win of windows) {
+          if (signal?.aborted || finished || clicks >= 6) break;
+          const state = await invoke('get_window_state', {
+            pid: win.pid,
+            window_id: win.window_id,
+            query: TREE_QUERY,
+            include_screenshot: false,
+            tree_format: 'elements',
+            timeout_ms: 8000,
+            session: SESSION,
+          });
+          const button = findRemoteDebuggingAllowButton({
+            windowTitle: state?.window_title || win.title,
+            elements: state?.elements,
+            observations: state?.observations,
+          });
+          if (!button) continue;
+          if (isRemoteDebuggingTitle(state?.window_title || win.title)) {
+            try { pin?.watch?.(win.window_id); } catch {}
+          }
+          await invoke('click', {
+            pid: win.pid,
+            element_token: button.elementToken,
+            delivery_mode: 'background',
+            session: SESSION,
+          });
+          clicks += 1;
+          clickedThisPass = true;
+          break;
+        }
       }
       failures = 0;
       idlePasses = clickedThisPass ? 0 : idlePasses + 1;
@@ -221,9 +502,13 @@ export async function runRemoteDebuggingApproval({
       await sleep(clickedThisPass ? 600 : 800);
     } catch {
       failures += 1;
-      if (failures >= 3) break;
+      if (!done && failures >= 3) break;
+      if (failures >= 8) break;
       await sleep(800);
     }
+  }
+  } finally {
+    try { pin?.stop?.(); } catch {}
   }
   return { clicks };
 }

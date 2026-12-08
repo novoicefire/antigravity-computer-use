@@ -67,6 +67,50 @@
     });
   }
 
+  let chromeConnectInFlight = false;
+  function showMentionToast(message) {
+    let el = document.getElementById('cu-mention-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'cu-mention-toast';
+      el.setAttribute('role', 'status');
+      Object.assign(el.style, {
+        position: 'fixed',
+        left: '50%',
+        bottom: '28px',
+        transform: 'translateX(-50%)',
+        zIndex: '100000',
+        maxWidth: '440px',
+        padding: '10px 14px',
+        borderRadius: '10px',
+        background: '#1f1f1f',
+        color: '#fafafa',
+        font: '13px/1.45 system-ui, sans-serif',
+        boxShadow: '0 8px 24px rgba(0,0,0,.35)',
+        pointerEvents: 'none',
+      });
+      document.body?.appendChild(el);
+    }
+    el.textContent = message;
+    clearTimeout(el._cuTimer);
+    el._cuTimer = setTimeout(() => el.remove(), 5000);
+  }
+
+  async function connectChromeFromMention() {
+    if (chromeConnectInFlight) return;
+    chromeConnectInFlight = true;
+    showMentionToast('正在連線 Chrome，並點擊「允許」…');
+    try {
+      await hostCall('targets.connectChrome');
+      const refreshed = refreshOpenComputerUseMention();
+      showMentionToast(refreshed ? 'Chrome 已連線。' : 'Chrome 已連線。再輸入 @ 即可選擇分頁。');
+    } catch (err) {
+      showMentionToast(err?.message || 'Chrome 連線未完成。若還看得到「允許遠端偵錯嗎？」，再按一次「允許」。');
+    } finally {
+      chromeConnectInFlight = false;
+    }
+  }
+
   function onHostReply(id, reply) {
     const entry = pendingRpc.get(id);
     if (!entry) return;
@@ -103,6 +147,65 @@
       document.querySelector('#root')?.firstElementChild ||
       document.body?.firstElementChild
     );
+  }
+
+  function mentionHookStates(fiber) {
+    const states = [];
+    let hook = fiber?.memoizedState;
+    for (let guard = 0; hook && guard < 80; guard += 1) {
+      states.push(hook.memoizedState);
+      hook = hook.next;
+    }
+    return states;
+  }
+
+  function openComputerUseQuery(fiber) {
+    for (const state of mentionHookStates(fiber)) {
+      if (state && typeof state === 'object' && typeof state.current === 'string'
+        && /^(?:cu|tab|tabs|chrome|win|window):/i.test(state.current)) {
+        return state.current;
+      }
+    }
+    return '';
+  }
+
+  function mentionReloader(fiber) {
+    for (const state of mentionHookStates(fiber)) {
+      const fn = Array.isArray(state) ? state[0] : state;
+      if (typeof fn !== 'function') continue;
+      const source = Function.prototype.toString.call(fn);
+      if (source.includes('getOptions') && source.includes('requestId')) return fn;
+    }
+    return null;
+  }
+
+  function refreshOpenComputerUseMention() {
+    const anchor = pageAnchor();
+    const origin = getFiber(anchor);
+    if (!origin) return false;
+    let top = origin;
+    for (let i = 0; i < 30 && top.return; i += 1) top = top.return;
+    const seen = new Set();
+    let refreshed = false;
+    const walk = (node, depth) => {
+      if (!node || depth > 90 || seen.has(node)) return;
+      seen.add(node);
+      const provider = node.memoizedProps?.provider;
+      if (provider && typeof provider.getOptions === 'function' && typeof provider.onDidQueryResultsUpdate === 'function') {
+        const query = openComputerUseQuery(node);
+        const reload = query && mentionReloader(node);
+        if (reload) {
+          try {
+            reload(query);
+            refreshed = true;
+          } catch {}
+        }
+      }
+      walk(node.child, depth + 1);
+      walk(node.sibling, depth + 1);
+    };
+    walk(top, 0);
+    return refreshed;
   }
 
   function findRouter() {
@@ -252,11 +355,7 @@
         const { prefix, term } = stripCategoryPrefix(rawQuery);
         const lower = term.toLowerCase();
         const filtered = (Array.isArray(items) ? items : []).filter(opt => {
-          if (prefix === 'win' || prefix === 'window') {
-            if (opt._cuKind !== 'window') return false;
-          } else if (prefix === 'tab' || prefix === 'tabs' || prefix === 'chrome') {
-            if (opt._cuKind !== 'chrome-tab') return false;
-          }
+          if (!chromeMentionKindVisible(opt._cuKind, prefix)) return false;
           if (!lower) return true;
           return String(opt._cuSearchText || '').includes(lower);
         });
@@ -266,7 +365,7 @@
         let taggedWin = false;
         for (const opt of filtered) {
           opt.sectionHeader = undefined;
-          if (opt._cuKind === 'chrome-tab' && !taggedTab) {
+          if ((opt._cuKind === 'chrome-tab' || opt._cuKind === 'chrome-connect') && !taggedTab) {
             opt.sectionHeader = 'Chrome 分頁';
             taggedTab = true;
           } else if (opt._cuKind === 'window' && !taggedWin) {
@@ -284,6 +383,16 @@
             includeDesktopWindows: Boolean(settings.mentionShowDesktopWindows),
           });
           const options = [];
+          const connectOffer = chromeMentionConnectOffer(data?.chromeState);
+          if (connectOffer) {
+            const iconEl = renderCuIcon('globe', 14);
+            const opt = new MentionItem(createFileScope(''), [], connectOffer.description, connectOffer.label, iconEl);
+            opt._cuKind = 'chrome-connect';
+            opt._cuSearchText = `${connectOffer.label} ${connectOffer.description} chrome 連線 允許`.toLowerCase();
+            if (connectOffer.actionable) opt.action = () => { void connectChromeFromMention(); };
+            else opt.disabled = true;
+            options.push(opt);
+          }
 
           for (const tab of data?.tabs || []) {
             if (!tab?.uri) continue;
@@ -856,6 +965,7 @@
       unmountSidebar();
       restoreNativeMentionCategory();
       document.getElementById(STYLE_ID)?.remove();
+      document.getElementById('cu-mention-toast')?.remove();
       for (const entry of pendingRpc.values()) {
         clearTimeout(entry.timer);
       }

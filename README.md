@@ -36,7 +36,7 @@
 | :--- | :--- |
 | **背景桌面操控** | 透過 `cua-driver`（Windows UI Automation + Background `PostMessage` + Synthetic-Pen Injection）操作桌面軟體與視窗，保留實體滑鼠與前景視窗焦點。 |
 | **已登入 Chrome 分頁感知** | 透過 `existing-profile` 與 `--autoConnect` 直接操作平常已登入的 Chrome（保留登入狀態、Cookie 與擴充功能），即使被蓋在下方或使用者切換至其他分頁仍可背景操作與截圖。 |
-| **原生 `@` 與 `@cu:` 目標選擇器** | 在聊天框輸入 `@` 選擇 **Computer Use**（或直接輸入 `@cu:`），即時顯示帶真實網站 / 程式圖示與 `● 瀏覽中` 標記的 Chrome 分頁與 Windows 桌面視窗；選取後以原生 `@` 標籤插入，不汙染 `rules/`（無除錯埠時可自動回退舊版規則）。 |
+| **原生 `@` 與 `@cu:` 目標選擇器** | 在聊天框輸入 `@` 選擇 **Computer Use**（或直接輸入 `@cu:`），即時顯示帶真實網站 / 程式圖示與 `● 瀏覽中` 標記的 Chrome 分頁與 Windows 桌面視窗。Chrome 還沒連上時，同一清單會出現「連線 Chrome」，點下去就連線，不會把文字插進對話框。選取目標後以原生 `@` 標籤插入，不汙染 `rules/`。 |
 | **統一設定與控制台面板** | 同時提供左側導覽欄「**Computer Use**」中央全頁控制台與右側 Sidecar 輔助面板，支援光暈顏色／停留秒數／截圖排除熱載入、光暈預覽、環境健檢、即時目標與一鍵更新。 |
 | **高 DPI 光暈 ＋ 60 FPS 防漏守衛** | 依螢幕 DPI 自適應渲染雙向圓角霓虹外框（`agy-cursor` → `#4CCCE0`）並釘在目標視窗 Z-Order 正上方；60 FPS（`<16ms`）監控分頁標題，切走或開新分頁瞬間隱藏外框與游標。 |
 | **Chrome 遠端偵錯自動授權** | **v2.1.0 起**：點擊「連線 Chrome」或 `chrome-devtools` 等待授權時，外掛會透過 `cua-driver` 在背景自動點擊 Chrome「允許遠端偵錯嗎？」的「**允許**」（不影響網站權限彈窗，設 `CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。 |
@@ -158,7 +158,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.1.0)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.1.1)
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # 高 DPI 圓角霓虹外框、60 FPS 防漏守衛、設定熱載入與 ID 自癒代理
@@ -193,6 +193,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.1.1**：`@` / `@cu:` 依連線狀態顯示「連線 Chrome」、「重新連線 Chrome」或尚未開啟偵錯的提示；點下去不必先開 AI 對話，會在背景只按「允許遠端偵錯嗎？」的允許。選單還開著時，連上後改列出分頁，且不改輸入框文字。這次的虛擬游標若浮到前景程式上，會被壓回對話框那一層。
 - **v2.1.0**：連線 Chrome 遠端偵錯（含 `chrome-devtools` 等待授權時）支援透過 `cua-driver` 在背景自動點擊「允許遠端偵錯嗎？」裡的「允許」（`CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。
 - **v2.0.1**：新增 `/computer-use-guide` 互動教學技能與首次安裝提示；Chrome 分頁查詢逾時後保留已核准的偵錯 WebSocket 供重新整理沿用。
 - **v2.0.0**：推出官方 **Computer Use Sidecar** 統一控制台（中央設定頁＋右側面板＋熱載入）、原生 `@` / `@cu:` 分頁與 Windows 桌面視窗選取器、網站／應用程式圖示、中文視窗標題修正，並與 Agy Powertools 安全共存。

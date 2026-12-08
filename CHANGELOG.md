@@ -3,6 +3,56 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.1.1] - 2026-12-09
+
+### 新增
+
+- 聊天框的 Computer Use 清單會依 Chrome 連線狀態多一列，不必先開一段 AI 對話。
+  - 遠端偵錯已開啟、正在等「允許」時，顯示可點的「連線 Chrome」。說明是「點一下，會在背景按下允許」。
+  - 偵錯埠暫時讀不到時，顯示可點的「重新連線 Chrome」。
+  - 還沒到 `chrome://inspect/#remote-debugging` 勾選時，同一區改成不能點的提示，請使用者自己去勾選。
+  - 已經連上時不再多這一列，直接列出分頁。
+  - 這一列是動作，不會把一段文字插進對話框。`@` 選 Computer Use，或直接輸入 `@cu:`、`@chrome:`、`@tab:`，都會看到它。
+- 點「連線 Chrome」之後，外掛自己在背景按 Chrome「允許遠端偵錯嗎？」的「允許」／「Allow」／「允许」。
+  - 只點這個對話框上的允許。不點「拒絕」／「Deny」、不點「前往設定關閉」／「Turn off in settings」，也不點網頁裡的允許，或相機、麥克風、位置、通知那類網站權限。
+  - `chrome-devtools` 正在等同一顆授權時也會點。設 `CUA_AUTO_ALLOW_DEBUGGING=0` 就改回完全手動。
+- `@cu:` 選單如果還開著，連線完成會再向 sidecar 要一次目標。
+  - 「連線 Chrome」從列表消失，改列出目前的 Chrome 分頁。
+  - 輸入框裡的 `@cu:` 不會被清掉，選單也不會被關掉再打開。選單本來就沒開時，不會主動把它打開。
+  - 側欄「即時目標」本來就會在連上後自己重整，這次沒有改那條路徑。
+
+### 修正
+
+- 背景點「允許」只帶 Chrome 的程序編號和按鈕代碼，並用背景投遞。多帶視窗目標時，`cua-driver` 會直接拒絕這個對話框，按鈕就停在畫面上。
+- 這次點擊用獨立的 `agy-chrome-allow` 游標，不跟 AI 平常操作視窗用的 `agy-cursor` 共用同一隻。
+  - 虛擬游標的視窗通常鋪滿整片螢幕。它若被拉到前景程式上面，會被壓回「允許遠端偵錯嗎？」對話框的上一層，所以不會留在 Antigravity 或其他程式上。
+  - 已經在前景視窗底下的游標不會被搬走，也不會被隱藏。
+  - 對話框關掉之後，只隱藏這次新出現的那層。點擊前就已經顯示的游標留在原處。
+
+### Added
+
+- The Computer Use row in the chat `@` menu follows Chrome's connection state, without starting an AI turn.
+  - While remote debugging is on and waiting for approval, it shows a clickable **Connect Chrome** row ("click once and Allow is pressed in the background").
+  - When the debugging port cannot be read, it shows a clickable **Reconnect Chrome** row.
+  - When remote debugging has not been enabled at `chrome://inspect/#remote-debugging`, the same row becomes a disabled hint.
+  - Once Chrome is connected, the extra row is omitted and open tabs are listed.
+  - The row is an action. It does not insert text. It appears for `@` → Computer Use, and for `@cu:`, `@chrome:`, and `@tab:`.
+- After **Connect Chrome**, the plugin itself clicks **Allow** / **允許** / **允许** on Chrome's "Allow remote debugging?" dialog in the background.
+  - Only that dialog's Allow button is clicked. Deny, Turn off in settings, an Allow button inside a web page, and site permission prompts (camera, microphone, location, notifications) are left alone.
+  - The same click runs while `chrome-devtools` is waiting on that approval. Set `CUA_AUTO_ALLOW_DEBUGGING=0` to leave the dialog manual.
+- If the `@cu:` menu is still open when the connection finishes, the list is loaded again.
+  - **Connect Chrome** disappears and the current Chrome tabs are shown.
+  - The typed `@cu:` is left in the composer, and the menu is not closed or reopened. If the menu was not open, it is not opened.
+  - The sidebar Live Targets view already reloads itself after connect; that path is unchanged.
+
+### Fixed
+
+- The background Allow click sends only the Chrome process id and the button token, with background delivery. Including a window target makes `cua-driver` reject this dialog, so the button stays on screen.
+- This click uses its own `agy-chrome-allow` cursor instead of the `agy-cursor` session used when the AI operates other windows.
+  - The virtual cursor window usually covers the whole screen. If it is raised above the foreground app, it is moved back to the layer just above the "Allow remote debugging?" dialog, so it does not stay on top of Antigravity or any other app.
+  - A cursor that is already behind the foreground window is not moved or hidden.
+  - After the dialog closes, only an overlay that appeared for this click is hidden. Overlays that were already visible stay where they are.
+
 ## [2.1.0] - 2026-12-08
 
 ### 新增

@@ -23,7 +23,7 @@ description: Generate a tutorial in Antigravity chat when the user invokes /comp
 ## 連線到已開啟的 Chrome
 
 1. 在平常使用的 Chrome 144 或更新版本開啟 `chrome://inspect/#remote-debugging`，勾選「允許遠端偵錯」。
-2. 到 Computer Use 的「即時目標」按「連線 Chrome」。外掛會用電腦操作點擊 Chrome 裡的「允許」。若畫面還在，再手動按一次，然後確認分頁已列出。
+2. 到 Computer Use 的「即時目標」按「連線 Chrome」，或在對話框輸入 `@` 後點「連線 Chrome」。外掛會用電腦操作點擊 Chrome 裡的「允許」。若畫面還在，再手動按一次，然後確認分頁已列出。
 3. Chrome 重新啟動或連線中斷時，依提示重新連線。Antigravity 本機連線與 Chrome 授權各自顯示在「環境健檢」。
 
 ## 調整設定與更新
