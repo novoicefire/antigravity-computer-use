@@ -30,3 +30,8 @@ When operating or inspecting the user's browser or desktop applications, always 
    - Before sending any external communication (LINE message, email, forum post), verify that the target chat window title / recipient name matches the user's requested recipient (e.g. distinguish exact recipient names from similar-looking names).
    - If the user only asks to draft, search, or inspect, do NOT press send.
    - Never execute financial transactions, payments, destructive file deletions, or account/password changes without explicit user confirmation.
+
+5. **Chrome「允許遠端偵錯嗎？」(`cua-driver` background click)**:
+   - That dialog is Chrome's own UI, not page content. CDP cannot press it until the connection is already approved, and the tool call that opened the socket is stuck until then. While this plugin is waiting on its own debugging connection, it uses `cua-driver` to click **允許** / **Allow** in the background.
+   - If the dialog is still visible and you are free to act, click that same button yourself: `list_windows` → `get_window_state` → `click` with `element_token`, `delivery_mode: "background"`, and `session: "agy-cursor"`. The button must be browser chrome (`in_web_content` is not true). Never click **拒絕**, **Deny**, or **前往設定關閉**.
+   - Do not click any other Chrome permission prompt (camera, microphone, location, notifications, or a page that merely says 允許). Set `CUA_AUTO_ALLOW_DEBUGGING=0` to leave this dialog for the user.

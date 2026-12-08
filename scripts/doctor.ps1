@@ -171,7 +171,7 @@ if (Test-Path (Join-Path $PluginDir ".git")) {
 # 8. Chrome Remote Debugging (DevToolsActivePort) check
 $devtoolsPort = Join-Path $env:LOCALAPPDATA "Google\Chrome\User Data\DevToolsActivePort"
 if (Test-Path $devtoolsPort) {
-    Write-Check "PASS" "Chrome Remote Debugging" "Chrome port file found. To read open tabs, connect in Computer Use -> Live Targets and approve in Chrome."
+    Write-Check "PASS" "Chrome Remote Debugging" "Chrome port file found. Connect in Computer Use -> Live Targets; the plugin clicks Allow on the remote-debugging dialog."
 } else {
     Write-Check "WARN" "Chrome Remote Debugging" "DevToolsActivePort not found. Open Chrome -> chrome://inspect/#remote-debugging -> Enable remote debugging."
     $warnCount++

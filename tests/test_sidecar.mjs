@@ -30,6 +30,11 @@ import {
 import { buildInjectedBundle, extractDeclaredNames, startCdpNativeHost } from '../sidecars/control-panel/lib/cdp-host.mjs';
 import { readChromeFavicons } from '../sidecars/control-panel/lib/chrome-favicons.mjs';
 import { createChromeTabDiscovery } from '../sidecars/control-panel/lib/chrome-discovery.mjs';
+import {
+  findRemoteDebuggingAllowButton,
+  isChromeApprovalWindow,
+  runRemoteDebuggingApproval,
+} from '../sidecars/control-panel/lib/chrome-allow.mjs';
 import { startControlPanelSidecar } from '../sidecars/control-panel/main.mjs';
 import { runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
 
@@ -361,7 +366,13 @@ test('Chrome approval mode only opens a socket on request and then returns live 
       ] };
     },
   };
+  let approvals = 0;
+  let stopped = 0;
   const discovery = createChromeTabDiscovery({
+    approve() {
+      approvals += 1;
+      return () => { stopped += 1; };
+    },
     connectSocket(url) {
       assert.equal(url, `ws://127.0.0.1:${endpoint.port}/devtools/browser`);
       opens++;
@@ -381,6 +392,8 @@ test('Chrome approval mode only opens a socket on request and then returns live 
   assert.equal(opens, 1);
   authorize();
   await Promise.all([first, second]);
+  assert.equal(approvals, 1);
+  assert.equal(stopped, 1);
   const approved = await discovery.list(endpoint);
   assert.equal(approved.state, 'connected');
   assert.deepEqual(approved.targets.map(target => target.id), ['open-page']);
@@ -399,6 +412,78 @@ test('Chrome approval mode only opens a socket on request and then returns live 
   assert.equal(client.closed, true);
   assert.equal((await discovery.list(endpoint)).state, 'approval-required');
   assert.equal(opens, 1);
+});
+
+test('remote debugging approval clicks only the browser Allow button', async () => {
+  const dialog = {
+    window_title: 'Example - Google Chrome',
+    ui_tree_revision: 4,
+    observations: [{ label: '允許遠端偵錯嗎？', role: 'Text', element_index: 1 }],
+    elements: [
+      { label: '允許', role: 'Button', element_token: 's00000003:2', element_index: 2, parent_index: 1, enabled: true },
+      { label: '拒絕', role: 'Button', element_token: 's00000003:3', element_index: 3, parent_index: 1 },
+      { label: '前往設定關閉', role: 'Button', element_token: 's00000003:4', element_index: 4, parent_index: 1 },
+      { label: '允許', role: 'Button', element_token: 's00000003:9', element_index: 9, in_web_content: true, parent_index: 8 },
+    ],
+  };
+  assert.deepEqual(findRemoteDebuggingAllowButton({
+    windowTitle: dialog.window_title,
+    elements: dialog.elements,
+    observations: dialog.observations,
+  }), { elementToken: 's00000003:2' });
+  assert.deepEqual(findRemoteDebuggingAllowButton({
+    windowTitle: 'Allow remote debugging?',
+    elements: [{ label: 'Allow', role: 'Button', element_token: 's2:1', enabled: true }],
+  }), { elementToken: 's2:1' });
+  assert.equal(findRemoteDebuggingAllowButton({
+    windowTitle: 'Example - Google Chrome',
+    elements: [{ label: 'Allow', role: 'Button', element_token: 's1:1', in_web_content: true }],
+    observations: [{ label: 'Allow remote debugging?', in_web_content: true }],
+  }), null);
+  assert.equal(isChromeApprovalWindow({ app_name: 'chrome.exe', title: 'Example - Google Chrome', minimized: true }), false);
+  assert.equal(isChromeApprovalWindow({ app_name: 'notepad.exe', title: 'Untitled - Notepad' }), false);
+
+  let resolveDone;
+  const done = new Promise(resolve => { resolveDone = resolve; });
+  const calls = [];
+  const result = await runRemoteDebuggingApproval({
+    done,
+    sleep: async () => {},
+    callTool: async (tool, args) => {
+      calls.push({ tool, args });
+      if (tool === 'list_windows') {
+        return { windows: [{ app_name: 'chrome.exe', title: 'Example - Google Chrome', pid: 9, window_id: 70, minimized: false, is_on_screen: true }] };
+      }
+      if (tool === 'get_window_state') return dialog;
+      resolveDone();
+      return { ok: true };
+    },
+  });
+  assert.equal(result.clicks, 1);
+  const click = calls.find(call => call.tool === 'click');
+  assert.equal(click.args.element_token, 's00000003:2');
+  assert.equal(click.args.delivery_mode, 'background');
+  assert.equal(click.args.session, 'agy-cursor');
+  assert.equal(calls.some(call => call.tool === 'click' && call.args.element_token !== 's00000003:2'), false);
+
+  const ac = new AbortController();
+  const skipped = [];
+  await runRemoteDebuggingApproval({
+    signal: ac.signal,
+    sleep: async () => {},
+    callTool: async (tool, args) => {
+      skipped.push(tool);
+      if (tool === 'get_window_state') {
+        ac.abort();
+        return {
+          elements: [{ label: '允許', role: 'Button', element_token: 's9:1', in_web_content: true }],
+          observations: [{ label: '允許遠端偵錯嗎？', in_web_content: true }],
+        };
+      }
+      return { windows: [{ app_name: 'chrome.exe', title: 'Example - Google Chrome', pid: 9, window_id: 70 }] };
+    },
+  });
+  assert.equal(skipped.includes('click'), false);
 });
 
 test('health check recognizes Chrome with and without HTTP tab discovery', async t => {
@@ -433,7 +518,7 @@ test('health check recognizes Chrome with and without HTTP tab discovery', async
   writeFileSync(portFile, `${server.address().port}\n/devtools/browser`);
   const approvalMode = await report();
   assert.equal(approvalMode.level, 'pass');
-  assert.match(approvalMode.detail, /並在 Chrome 允許/);
+  assert.match(approvalMode.detail, /電腦操作點擊「允許」/);
 
   body = 'not a Chrome endpoint';
   const unreachable = await report();

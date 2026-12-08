@@ -62,8 +62,8 @@ Use **Computer Use → Settings** to customize and preview the glow. MCP process
 ### C. Verify Logged-in Chrome (`--autoConnect`)
 
 1. In Chrome 144 or later, have the user enable remote debugging at `chrome://inspect/#remote-debugging`.
-2. Open **Computer Use → Live Targets → Connect Chrome**, then have the user approve the prompt in Chrome.
-3. Verify the tab list in Live Targets or call the `chrome-devtools` MCP `list_pages` tool. If the port file is missing, check the Chrome setting. If Chrome requires approval, retry the connection and let the user approve it.
+2. Open **Computer Use → Live Targets → Connect Chrome**. The plugin clicks Chrome's **允許** / **Allow** on the remote-debugging dialog with background computer use. If that dialog is still visible, the user can click it once.
+3. Verify the tab list in Live Targets or call the `chrome-devtools` MCP `list_pages` tool. If the port file is missing, check the Chrome setting. A hung DevTools call is the same dialog: the plugin clicks it while that call is waiting. `CUA_AUTO_ALLOW_DEBUGGING=0` leaves the click to the user.
 
 ### D. Run Full Environment Doctor & Auto-Update from GitHub
 

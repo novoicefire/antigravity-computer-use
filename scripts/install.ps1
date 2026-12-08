@@ -187,7 +187,7 @@ Write-Host "Finish setup in Antigravity"
 Write-Host "  1. Fully quit Antigravity, reopen it from the debug-enabled shortcut, then check that Computer Use is enabled in Plugins."
 Write-Host "  2. Open Computer Use -> Environment Check to verify native integration."
 Write-Host "  3. To use Chrome tabs, enable remote debugging in Chrome 144+ at chrome://inspect/#remote-debugging."
-Write-Host "     Open Computer Use -> Live Targets -> Connect Chrome and approve the request in Chrome."
+Write-Host "     Open Computer Use -> Live Targets -> Connect Chrome. The plugin clicks Allow on the remote-debugging dialog."
 
 $tutorialSkill = Join-Path $PluginDir "skills\computer-use-guide\SKILL.md"
 if ($isFirstInstall -and (Test-Path -LiteralPath $tutorialSkill -PathType Leaf)) {

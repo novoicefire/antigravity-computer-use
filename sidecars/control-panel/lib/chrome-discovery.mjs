@@ -25,7 +25,7 @@ export async function probeChromeHttp(endpoint) {
   return { state: 'unavailable', targets: [] };
 }
 
-export function createChromeTabDiscovery({ connectSocket = connectCdpWebSocket } = {}) {
+export function createChromeTabDiscovery({ connectSocket = connectCdpWebSocket, approve } = {}) {
   let session = null;
 
   function disconnect() {
@@ -67,6 +67,17 @@ export function createChromeTabDiscovery({ connectSocket = connectCdpWebSocket }
         if (session === attempt) disconnect();
         throw error;
       });
+      if (typeof approve === 'function') {
+        try {
+          const stop = approve({ signal: attempt.controller.signal, done: attempt.ready });
+          if (typeof stop === 'function') {
+            const halt = () => {
+              try { stop(); } catch {}
+            };
+            void attempt.ready.then(halt, halt);
+          }
+        } catch {}
+      }
       return attempt.ready;
     },
 

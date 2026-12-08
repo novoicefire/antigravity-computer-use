@@ -48,7 +48,7 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 
 1. 在平常使用的 Chrome 造訪 `chrome://inspect/#remote-debugging`，勾選「允許遠端偵錯」並保留 Chrome 執行。
 2. 在 Computer Use 開啟「即時目標」，按「連線 Chrome」。
-3. 切換到 Chrome，在提示中選擇「允許」，回到 Computer Use 確認分頁已顯示。
+3. 外掛會用電腦操作點擊 Chrome 裡的「允許」。若提示還在，再手動按一次，回到 Computer Use 確認分頁已顯示。
 
 Antigravity 的除錯連線負責外掛介面整合。Chrome 的遠端偵錯則供外掛列出與操作 Chrome 分頁。Chrome 重新啟動或連線中斷後，視提示從「即時目標」重新連線並核准。
 
@@ -131,6 +131,7 @@ node --test tests/test_sidecar.mjs
 | `CUA_EXCLUDE_FROM_CAPTURE` | `"false"` | 預設允許螢幕截圖／錄影拍到圓角螢光外框與代理游標以便驗證；設為 `"true"` 則啟用 `WDA_EXCLUDEFROMCAPTURE` 於截圖中自動隱形 |
 | `CUA_AUTO_UPDATE` | `"true"` | 啟動時背景自動 `git pull --ff-only` 更新外掛（設為 `"false"` 可關閉） |
 | `CUA_AUTO_UPDATE_INTERVAL_HOURS` | `"6"` | 背景自動檢查更新的最小間隔小時數 |
+| `CUA_AUTO_ALLOW_DEBUGGING` | `"true"` | 連線 Chrome 時，用電腦操作點擊「允許遠端偵錯嗎？」的「允許」。設為 `"0"` 則改由使用者自己按 |
 
 > 單獨測試某個視窗 HWND 的圓角螢光外框效果：
 > ```powershell
@@ -170,7 +171,7 @@ antigravity-computer-use/
 ## 常見問題排錯（FAQ）
 
 1. **`chrome-devtools` 顯示 `Could not find DevToolsActivePort`**
-   - 保持 Chrome 開啟，在 `chrome://inspect/#remote-debugging` 勾選「允許遠端偵錯」，再從 Computer Use → 即時目標按「連線 Chrome」並在 Chrome 核准。
+   - 保持 Chrome 開啟，在 `chrome://inspect/#remote-debugging` 勾選「允許遠端偵錯」，再從 Computer Use → 即時目標按「連線 Chrome」。外掛會點擊「允許遠端偵錯嗎？」的「允許」；若沒有自動完成，再手動按一次。
 2. **需要操控「以系統管理員身分執行」的視窗**
    - 請以「系統管理員身分」開一次 PowerShell 執行：
      ```powershell

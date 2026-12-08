@@ -186,7 +186,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
         await hostCall('targets.connectChrome');
         await loadTargets();
       } catch {
-        flashToast('Chrome 連線未完成。請重試，並在 Chrome 選擇「允許」。');
+        flashToast('Chrome 連線未完成。若還看得到「允許遠端偵錯嗎？」，再按一次「允許」。');
       } finally {
         setChromeConnecting(false);
       }
@@ -194,8 +194,8 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
 
     const chromeState = targets?.chromeState;
     const canConnectChrome = chromeState === 'approval-required';
-    const chromeHint = chromeConnecting ? '請切換到 Chrome，並在提示視窗選擇「允許」。'
-      : canConnectChrome ? 'Chrome 已啟用遠端偵錯。請先授權連線，以讀取開啟中的分頁。'
+    const chromeHint = chromeConnecting ? '正在用電腦操作點擊 Chrome 的「允許」。若畫面還在，再手動按一次即可。'
+      : canConnectChrome ? 'Chrome 已啟用遠端偵錯。按「連線 Chrome」後，會自動點擊「允許」。'
       : chromeState === 'not-enabled' ? '請確認 Chrome 已開啟，並在 chrome://inspect/#remote-debugging 啟用遠端偵錯。'
       : chromeState === 'unavailable' ? '暫時無法讀取 Chrome 分頁。請確認 Chrome 仍在執行，再按重新整理。'
       : '';
@@ -497,7 +497,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
               null,
               h('h2', { className: 'cu-page-sec-title' }, `Chrome 分頁 (${filteredTabs.length})`),
               chromeHint ? h('div', { className: 'cu-page-card' }, h(SettingRow, {
-                title: chromeConnecting ? '等候 Chrome 授權' : 'Chrome 連線',
+                title: chromeConnecting ? '正在點擊「允許」' : 'Chrome 連線',
                 desc: h('span', { role: 'status' }, chromeHint),
                 right: canConnectChrome ? h('button', {
                   type: 'button',

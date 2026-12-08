@@ -3,6 +3,12 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.1.0] - 2026-12-08
+
+### 新增
+
+- 連上 Chrome 遠端偵錯時，外掛會用 `cua-driver` 在背景點擊「允許遠端偵錯嗎？」的「允許」。只點這個對話框，不點網頁裡的允許，也不點拒絕或「前往設定關閉」。`chrome-devtools` 正在等待授權時也會點。設 `CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動。
+
 ## [2.0.1] - 2026-12-07
 
 ### 新增

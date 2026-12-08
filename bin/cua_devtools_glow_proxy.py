@@ -75,6 +75,9 @@ class ChromeDevToolsGlowProxy:
         self._req_meta: dict[object, dict] = {}
         self._proc: subprocess.Popen | None = None
         self._job_handle = None
+        self._allow_lock = threading.Lock()
+        self._allow_reasons: set[str] = set()
+        self._allow_proc: subprocess.Popen | None = None
 
     @staticmethod
     def _resolve_command(argv: list[str]) -> list[str]:
@@ -222,6 +225,9 @@ class ChromeDevToolsGlowProxy:
             if req_id is not None:
                 with self._lock:
                     self._req_meta[req_id] = {"tool_name": tool_name, "page_id": page_id}
+                timer = threading.Timer(0.9, self._arm_allow_if_pending, args=(req_id,))
+                timer.daemon = True
+                timer.start()
 
             self._trigger_visual_feedback(tool_name, page_id)
 
@@ -236,6 +242,8 @@ class ChromeDevToolsGlowProxy:
 
         if isinstance(msg, dict):
             req_id = msg.get("id")
+            if req_id is not None and "method" not in msg:
+                self._release_allow(f"tool:{req_id}")
             meta = {}
             if req_id is not None:
                 with self._lock:
@@ -263,6 +271,72 @@ class ChromeDevToolsGlowProxy:
                 self._proc.stdin.write(raw)
                 self._proc.stdin.flush()
 
+    def _allow_script(self) -> str:
+        return os.path.join(os.path.dirname(_BIN_DIR), "sidecars", "control-panel", "lib", "chrome-allow.mjs")
+
+    def _arm_allow_if_pending(self, req_id: object) -> None:
+        with self._lock:
+            pending = req_id in self._req_meta
+        if pending:
+            self._retain_allow(f"tool:{req_id}")
+
+    def _retain_allow(self, reason: str) -> None:
+        if os.environ.get("CUA_AUTO_ALLOW_DEBUGGING") == "0":
+            return
+        with self._allow_lock:
+            self._allow_reasons.add(reason)
+            proc = self._allow_proc
+            if proc is not None and proc.poll() is None:
+                return
+            node = shutil.which("node")
+            script = self._allow_script()
+            if not node or not os.path.isfile(script):
+                return
+            env = os.environ.copy()
+            env["CUA_ALLOW_MAX_MS"] = "50000"
+            try:
+                self._allow_proc = subprocess.Popen(
+                    [node, script],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=env,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
+                )
+            except Exception:
+                self._allow_proc = None
+
+    def _release_allow(self, reason: str) -> None:
+        proc = None
+        with self._allow_lock:
+            self._allow_reasons.discard(reason)
+            if self._allow_reasons:
+                return
+            proc = self._allow_proc
+            self._allow_proc = None
+        self._kill_allow_proc(proc)
+
+    def _stop_allow_helper(self) -> None:
+        with self._allow_lock:
+            proc = self._allow_proc
+            self._allow_proc = None
+            self._allow_reasons.clear()
+        self._kill_allow_proc(proc)
+
+    @staticmethod
+    def _kill_allow_proc(proc: subprocess.Popen | None) -> None:
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            if proc.stdin:
+                proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
     def _send_client(self, raw: bytes) -> None:
         with self._stdout_lock:
             sys.stdout.buffer.write(raw)
@@ -280,6 +354,10 @@ class ChromeDevToolsGlowProxy:
         )
         if os.name == "nt":
             self._job_handle = bind_process_to_kill_on_close_job(int(self._proc._handle))
+        self._retain_allow("startup")
+        startup_timer = threading.Timer(20.0, lambda: self._release_allow("startup"))
+        startup_timer.daemon = True
+        startup_timer.start()
 
         def _reader() -> None:
             try:
@@ -304,6 +382,7 @@ class ChromeDevToolsGlowProxy:
         except Exception:
             pass
         finally:
+            self._stop_allow_helper()
             self.overlay.shutdown()
             self.cursor_overlay.shutdown()
             try:

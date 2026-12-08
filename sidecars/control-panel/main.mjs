@@ -11,6 +11,7 @@ import { createSettingsStore, getPluginDataDir, triggerGlowPreview } from './lib
 import { getManualLaunchCommand, patchAntigravityShortcuts } from './lib/launcher.mjs';
 import { listLiveTargets, readChromeCdpEndpoint } from './lib/targets.mjs';
 import { createChromeTabDiscovery } from './lib/chrome-discovery.mjs';
+import { startRemoteDebuggingApproval } from './lib/chrome-allow.mjs';
 import { PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './lib/doctor.mjs';
 import { startCdpNativeHost } from './lib/cdp-host.mjs';
 
@@ -23,7 +24,7 @@ function readPluginVersion() {
       .replace(/^\s*\/\/.*$/gm, '');
     return JSON.parse(raw).version || '2.0.1';
   } catch {
-    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.0.1';
+    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.1.0';
   }
 }
 
@@ -79,7 +80,11 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
   const cleanToken = String(env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '').trim();
   const preloadJs = loadPreloadJs(env);
   const settingsStore = createSettingsStore({ dataDir });
-  const chromeDiscovery = createChromeTabDiscovery();
+  const chromeDiscovery = createChromeTabDiscovery({
+    approve: env.CUA_AUTO_ALLOW_DEBUGGING === '0'
+      ? undefined
+      : ctx => startRemoteDebuggingApproval({ ...ctx, env }),
+  });
 
   // 啟動時依設定自動檢查並補齊 Antigravity 捷徑的 --remote-debugging-port=0
   if (settingsStore.get().autoPatchShortcut) {

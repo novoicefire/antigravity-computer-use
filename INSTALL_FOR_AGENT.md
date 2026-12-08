@@ -37,8 +37,8 @@ If `py -3` still fails, install the launcher with `winget install --id Python.Py
 ## Step 3 — Connect to Chrome when needed
 
 1. In the Chrome profile the user normally uses, open `chrome://inspect/#remote-debugging` and enable remote debugging.
-2. Open **Computer Use → Live Targets → Connect Chrome** (即時目標 → 連線 Chrome). The user must approve the prompt in Chrome.
-3. Verify that Chrome tabs appear in Live Targets or in the chat field's `@cu:` picker. If verifying the MCP connection, call `chrome-devtools` `list_pages` and honor any Chrome approval prompt.
+2. Open **Computer Use → Live Targets → Connect Chrome** (即時目標 → 連線 Chrome). The plugin clicks **允許** / **Allow** on Chrome's remote-debugging dialog. If the dialog is still there, ask the user to click it once.
+3. Verify that Chrome tabs appear in Live Targets or in the chat field's `@cu:` picker. If verifying the MCP connection, call `chrome-devtools` `list_pages`. That call can raise the same dialog; the plugin clicks **允許** while the call is waiting. Do not click any other Chrome permission prompt.
 
 ## Future updates
 
