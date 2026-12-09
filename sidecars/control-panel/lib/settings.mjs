@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 export const DEFAULT_SETTINGS = Object.freeze({
   glowEnabled: true,
   glowColor: 'auto',
+  cursorColor: 'auto',
   glowHoldSec: 3.5,
   excludeFromCapture: false,
   mentionMenuEnabled: true,
@@ -23,6 +24,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function normalizeColor(raw, fallback = 'auto') {
+  const text = String(raw ?? '').trim();
+  if (text.toLowerCase() === 'auto' || text === '') return 'auto';
+  if (HEX_COLOR_RE.test(text)) return text.toUpperCase();
+  if (/^[0-9a-fA-F]{6}$/.test(text)) return `#${text.toUpperCase()}`;
+  return fallback;
+}
 
 export function getPluginDataDir(home = homedir()) {
   return join(home, '.gemini', 'antigravity', 'plugin_data', 'computer-use');
@@ -76,14 +85,10 @@ export function sanitizeSettingsPatch(patch, base = DEFAULT_SETTINGS) {
   }
 
   if (typeof patch.glowColor === 'string') {
-    const raw = patch.glowColor.trim();
-    if (raw.toLowerCase() === 'auto' || raw === '') {
-      next.glowColor = 'auto';
-    } else if (HEX_COLOR_RE.test(raw)) {
-      next.glowColor = raw.toUpperCase();
-    } else if (/^[0-9a-fA-F]{6}$/.test(raw)) {
-      next.glowColor = `#${raw.toUpperCase()}`;
-    }
+    next.glowColor = normalizeColor(patch.glowColor, next.glowColor);
+  }
+  if (typeof patch.cursorColor === 'string') {
+    next.cursorColor = normalizeColor(patch.cursorColor, next.cursorColor);
   }
 
   if (patch.glowHoldSec !== undefined) {
@@ -164,6 +169,28 @@ export function createSettingsStore({ dataDir = getPluginDataDir() } = {}) {
       return () => listeners.delete(listener);
     },
   };
+}
+
+export function writeAccentColor(color, { dataDir = getPluginDataDir() } = {}) {
+  const hex = normalizeColor(color, '');
+  if (!HEX_COLOR_RE.test(hex)) return null;
+  const payload = { color: hex, updatedAt: Date.now() };
+  try {
+    atomicWriteJson(join(dataDir, 'accent.json'), payload);
+  } catch {
+    return null;
+  }
+  return payload;
+}
+
+export function writeAllowClickActive(active, { dataDir = getPluginDataDir() } = {}) {
+  const payload = { active: Boolean(active), updatedAt: Date.now() };
+  try {
+    atomicWriteJson(join(dataDir, 'allow-click.json'), payload);
+  } catch {
+    // 熱更新可以略過這份狀態
+  }
+  return payload;
 }
 
 export function writeRuntimeState(state, { dataDir = getPluginDataDir() } = {}) {

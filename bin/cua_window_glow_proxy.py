@@ -211,39 +211,136 @@ def consume_glow_preview_signal() -> dict | None:
         return None
 
 
-def resolve_cua_cursor_color(session_name: str | None) -> tuple[int, int, int]:
-    """計算與 cua-driver.exe 完全一致的虛擬游標顏色 (支援 settings.json 熱載入與 CUA_GLOW_COLOR 覆寫)。"""
-    settings_color = str(load_shared_settings().get("glowColor") or "").strip()
-    env_override = settings_color if settings_color and settings_color.lower() != "auto" else os.environ.get("CUA_GLOW_COLOR", "auto").strip()
-    if env_override and env_override.lower() != "auto":
-        hex_str = env_override.lstrip("#")
-        if len(hex_str) == 6:
-            try:
-                return (int(hex_str[0:2], 16), int(hex_str[2:4], 16), int(hex_str[4:6], 16))
-            except ValueError:
-                pass
+def _parse_hex_color(text: str) -> tuple[int, int, int] | None:
+    raw = str(text or "").strip()
+    if not raw or raw.lower() == "auto":
+        return None
+    hex_str = raw[1:] if raw.startswith("#") else raw
+    if len(hex_str) != 6:
+        return None
+    try:
+        return (int(hex_str[0:2], 16), int(hex_str[2:4], 16), int(hex_str[4:6], 16))
+    except ValueError:
+        return None
 
+
+_ACCENT_CACHE: dict = {"mtime": -1.0, "color": None, "path": ""}
+
+
+def read_accent_color() -> tuple[int, int, int] | None:
+    """讀取客戶端注入腳本寫入的 Antigravity --primary。"""
+    path = os.path.join(get_shared_plugin_data_dir(), "accent.json")
+    try:
+        st = os.stat(path)
+        if _ACCENT_CACHE["path"] == path and _ACCENT_CACHE["mtime"] == st.st_mtime:
+            return _ACCENT_CACHE["color"]
+        with open(path, "r", encoding="utf-8") as handle:
+            parsed = json.load(handle)
+        color = _parse_hex_color(str((parsed or {}).get("color") or ""))
+        _ACCENT_CACHE["path"] = path
+        _ACCENT_CACHE["mtime"] = st.st_mtime
+        _ACCENT_CACHE["color"] = color
+        return color
+    except Exception:
+        return None
+
+
+def resolve_agent_cursor_color() -> tuple[int, int, int]:
+    """agy-cursor 的顏色。自訂色優先，自動則用 Antigravity 強調色，讀不到才用青藍。"""
+    chosen = _parse_hex_color(str(load_shared_settings().get("cursorColor") or ""))
+    if chosen:
+        return chosen
+    env_chosen = _parse_hex_color(os.environ.get("CUA_CURSOR_COLOR", ""))
+    if env_chosen:
+        return env_chosen
+    accent = read_accent_color()
+    if accent:
+        return accent
+    return (0x4C, 0xCC, 0xE0)
+
+
+def _session_palette_color(session_name: str | None) -> tuple[int, int, int]:
     if not session_name or session_name == "default":
         return CUA_DEFAULT_CURSOR_RGB
-
     trimmed = session_name.rstrip("-_ /")
     if not trimmed:
         return CUA_DEFAULT_CURSOR_RGB
-
     if len(trimmed) == 1 and trimmed.isascii() and trimmed.isalpha():
         idx = (ord(trimmed.lower()) - ord("a")) % len(CUA_SESSION_PALETTE)
         return CUA_SESSION_PALETTE[idx]
-
     m_num = re.search(r"(\d+)$", trimmed)
     if m_num:
         val = int(m_num.group(1))
         if val >= 1:
             return CUA_SESSION_PALETTE[(val - 1) % len(CUA_SESSION_PALETTE)]
-
-    h = 0x811C9DC5
+    digest = 0x811C9DC5
     for ch in trimmed:
-        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
-    return CUA_SESSION_PALETTE[h % len(CUA_SESSION_PALETTE)]
+        digest = ((digest ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
+    return CUA_SESSION_PALETTE[digest % len(CUA_SESSION_PALETTE)]
+
+
+def resolve_cua_cursor_color(session_name: str | None) -> tuple[int, int, int]:
+    """光暈與點擊脈衝的顏色。邊框自訂色優先；自動時 agy-cursor 跟著游標顏色。"""
+    settings_color = str(load_shared_settings().get("glowColor") or "").strip()
+    env_override = settings_color if settings_color and settings_color.lower() != "auto" else os.environ.get("CUA_GLOW_COLOR", "auto").strip()
+    parsed = _parse_hex_color(env_override)
+    if parsed:
+        return parsed
+    if session_name in (None, "", "agy-cursor"):
+        return resolve_agent_cursor_color()
+    return _session_palette_color(session_name)
+
+
+def update_needs_process_restart(changed_files) -> bool:
+    """sidecar、MCP 代理或語系表變了才重啟。文件與設定不重啟。"""
+    for raw in changed_files or []:
+        rel = str(raw).replace("\\", "/").lstrip("./")
+        if rel == "mcp_config.json" or rel.startswith("sidecars/") or rel.startswith("bin/"):
+            return True
+    return False
+
+
+def sidecar_command_is_computer_use(command_line: str) -> bool:
+    text = str(command_line or "").replace("/", "\\").lower()
+    return "sidecars\\control-panel\\main.mjs" in text
+
+
+def allow_click_is_active(now_ms: float | None = None) -> bool:
+    path = os.path.join(get_shared_plugin_data_dir(), "allow-click.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            parsed = json.load(handle)
+    except Exception:
+        return False
+    if not isinstance(parsed, dict) or parsed.get("active") is not True:
+        return False
+    updated = parsed.get("updatedAt")
+    if not isinstance(updated, (int, float)):
+        return False
+    moment = time.time() * 1000.0 if now_ms is None else now_ms
+    return moment - float(updated) < 70_000.0
+
+
+def stop_computer_use_sidecar() -> None:
+    """只結束 Computer Use sidecar。restart_policy 會把它拉起來。"""
+    if os.name != "nt":
+        return
+    script = (
+        "Get-CimInstance Win32_Process | Where-Object { "
+        "$_.CommandLine -and ("
+        "$_.CommandLine -like '*sidecars\\control-panel\\main.mjs*' -or "
+        "$_.CommandLine -like '*sidecars/control-panel/main.mjs*'"
+        ") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    )
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            timeout=12,
+            creationflags=0x08000000,
+        )
+    except Exception:
+        pass
 
 
 def discover_cua_driver_binary() -> str:
@@ -373,15 +470,7 @@ def run_safe_auto_update(plugin_root: str, force: bool = False) -> dict:
 
     r_after = _git(["rev-parse", "--short", "HEAD"], timeout=5.0)
     after_rev = (r_after.stdout or "").strip() if r_after and r_after.returncode == 0 else ""
-    restart_needed = any(
-        f in (
-            "bin/cua_window_glow_proxy.py",
-            "bin/cua_cdp_rescue.py",
-            "bin/cua_devtools_glow_proxy.py",
-            "mcp_config.json",
-        )
-        for f in changed_files
-    )
+    restart_needed = update_needs_process_restart(changed_files)
     return {
         "status": "updated",
         "from_rev": before_rev,
@@ -1367,7 +1456,7 @@ class CuaMcpGlowProxy:
         self.last_ref_descriptors: dict[str, dict] = {}
         self.req_id_to_meta: dict[object, dict] = {}
         self.active_session: str = "agy-cursor"
-        self._configured_cursor_sessions: set[str] = set()
+        self._configured_cursor_sessions: dict[str, tuple[int, int, int] | None] = {}
 
         self._state_lock = threading.Lock()
         self._stdin_lock = threading.Lock()
@@ -2216,9 +2305,12 @@ class CuaMcpGlowProxy:
             return result_payload
 
     def _ensure_session_cursor_configured(self, session_name: str) -> None:
-        if session_name in self._configured_cursor_sessions:
+        # cua-driver 的 set_agent_cursor_enabled 沒有顏色欄位，不能把色碼塞進工具參數。
+        # 游標顏色改由光暈與點擊脈衝使用；允許點擊的 agy-chrome-allow 不套用這項設定。
+        color = resolve_agent_cursor_color() if session_name == "agy-cursor" else None
+        if session_name in self._configured_cursor_sessions and self._configured_cursor_sessions[session_name] == color:
             return
-        self._configured_cursor_sessions.add(session_name)
+        self._configured_cursor_sessions[session_name] = color
         try:
             self._internal_call_tool(
                 "set_agent_cursor_enabled",
@@ -2282,12 +2374,17 @@ class CuaMcpGlowProxy:
                 res = run_safe_auto_update(self._plugin_root, force=False)
                 if res.get("status") == "updated":
                     self._auto_update_result = res
+                    if res.get("restart_needed"):
+                        self._pending_code_restart = True
             except Exception:
                 pass
 
             for _ in range(sleep_ticks):
                 if not self._running:
                     return
+                if getattr(self, "_pending_code_restart", False) and self._client_inflight == 0 and not allow_click_is_active():
+                    stop_computer_use_sidecar()
+                    os._exit(0)
                 time.sleep(1.0)
 
     # -- Virtual MCP App Tools & Resources ----------------------------------

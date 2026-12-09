@@ -5,14 +5,49 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
   if (!R) return null;
   const h = R.createElement;
 
-  const SWATCHES = [
-    { color: 'auto', label: 'Auto (跟隨游標)' },
+  const COLOR_SWATCHES = [
     { color: '#4CCCE0', label: '青藍' },
     { color: '#5EC0E8', label: '天藍' },
     { color: '#34D399', label: '翠綠' },
     { color: '#A78BFA', label: '薰衣草' },
     { color: '#F59E0B', label: '琥珀' },
   ];
+
+  function ColorChoices({ value, autoLabel, onSelect }) {
+    const current = String(value || 'auto').toLowerCase();
+    const pickerValue = /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? value : '#4CCCE0';
+    return h(
+      'div',
+      { className: 'cu-page-swatches' },
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'cu-page-swatch' + (current === 'auto' ? ' cu-selected' : ''),
+          onClick: () => onSelect('auto'),
+        },
+        autoLabel
+      ),
+      COLOR_SWATCHES.map(sw => h(
+        'button',
+        {
+          key: sw.color,
+          type: 'button',
+          className: 'cu-page-swatch' + (current === sw.color.toLowerCase() ? ' cu-selected' : ''),
+          onClick: () => onSelect(sw.color),
+        },
+        h('span', { className: 'cu-page-swatch-dot', style: { background: sw.color } }),
+        sw.label
+      )),
+      h('input', {
+        type: 'color',
+        className: 'cu-page-color-input',
+        value: pickerValue,
+        title: '自訂顏色',
+        onChange: e => onSelect(e.target.value),
+      })
+    );
+  }
 
   function Toggle({ checked, onChange }) {
     return h(
@@ -252,13 +287,13 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
             h(
               'section',
               null,
-              h('h2', { className: 'cu-page-sec-title' }, '螢光邊框與虛擬游標（即時熱載入）'),
+              h('h2', { className: 'cu-page-sec-title' }, '螢光邊框與游標（改完立刻生效）'),
               h(
                 'div',
                 { className: 'cu-page-card' },
                 h(SettingRow, {
                   title: '顯示視窗圓角螢光外框',
-                  desc: '背景操作目標視窗或 Chrome 分頁時，於該視窗 Z-Order 圖層顯示同色霓虹光暈',
+                  desc: '在目標視窗外緣顯示與游標相同顏色的光暈',
                   right: h(Toggle, {
                     checked: settings.glowEnabled,
                     onChange: v => void updateSetting({ glowEnabled: v }),
@@ -267,36 +302,32 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                 h(
                   SettingRow,
                   {
-                    title: '邊框色碼',
-                    desc: '預設 Auto 會自動同步 cua-driver 虛擬游標顏色（#4CCCE0）',
+                    title: '游標顏色',
+                    desc: '自動會跟著 Antigravity 的強調色。讀不到強調色時用青藍 #4CCCE0。',
                   },
-                  h(
-                    'div',
-                    { className: 'cu-page-swatches' },
-                    SWATCHES.map(sw => {
-                      const selected = String(settings.glowColor || 'auto').toLowerCase() === sw.color.toLowerCase();
-                      return h(
-                        'button',
-                        {
-                          key: sw.color,
-                          type: 'button',
-                          className: 'cu-page-swatch' + (selected ? ' cu-selected' : ''),
-                          onClick: () => void updateSetting({ glowColor: sw.color }, `邊框色碼已切換為 ${sw.color}`),
-                        },
-                        sw.color !== 'auto'
-                          ? h('span', { className: 'cu-page-swatch-dot', style: { background: sw.color } })
-                          : null,
-                        sw.label
-                      );
-                    }),
-                    h('input', {
-                      type: 'color',
-                      className: 'cu-page-color-input',
-                      value: /^#[0-9a-fA-F]{6}$/.test(String(settings.glowColor || '')) ? settings.glowColor : '#4CCCE0',
-                      title: '自訂色碼',
-                      onChange: e => void updateSetting({ glowColor: e.target.value }, `邊框色碼已更新為 ${e.target.value.toUpperCase()}`),
-                    })
-                  )
+                  h(ColorChoices, {
+                    value: settings.cursorColor,
+                    autoLabel: '自動（跟 Antigravity 強調色）',
+                    onSelect: color => void updateSetting(
+                      { cursorColor: color },
+                      color === 'auto' ? '游標顏色已改為自動' : `游標顏色已改為 ${String(color).toUpperCase()}`
+                    ),
+                  })
+                ),
+                h(
+                  SettingRow,
+                  {
+                    title: '邊框顏色',
+                    desc: '自動會跟著游標顏色。另選顏色時，只改邊框。',
+                  },
+                  h(ColorChoices, {
+                    value: settings.glowColor,
+                    autoLabel: '自動（跟著游標）',
+                    onSelect: color => void updateSetting(
+                      { glowColor: color },
+                      color === 'auto' ? '邊框顏色已改為自動' : `邊框顏色已改為 ${String(color).toUpperCase()}`
+                    ),
+                  })
                 ),
                 h(
                   SettingRow,
@@ -319,15 +350,15 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                 ),
                 h(SettingRow, {
                   title: '截圖與錄影時隱藏光暈',
-                  desc: '啟用 Windows WDA_EXCLUDEFROMCAPTURE，避免螢幕擷取拍到外框疊層',
+                  desc: '擷取畫面時不把外框疊層拍進去',
                   right: h(Toggle, {
                     checked: settings.excludeFromCapture,
                     onChange: v => void updateSetting({ excludeFromCapture: v }),
                   }),
                 }),
                 h(SettingRow, {
-                  title: '即時測試光暈預覽',
-                  desc: '於前景視窗短暫閃爍預覽目前設定的邊框顏色',
+                  title: '測試邊框',
+                  desc: '在目前的視窗上短暫顯示邊框顏色',
                   right: h('button', { type: 'button', className: 'cu-page-btn', onClick: previewGlow }, '測試預覽'),
                 })
               )
@@ -336,13 +367,13 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
             h(
               'section',
               null,
-              h('h2', { className: 'cu-page-sec-title' }, '原生 @ 選單與介面整合'),
+              h('h2', { className: 'cu-page-sec-title' }, '@ 選單'),
               h(
                 'div',
                 { className: 'cu-page-card' },
                 h(SettingRow, {
-                  title: '於聊天框 @ 選單顯示「Computer Use」分類',
-                  desc: '輸入 @ 時在頂部顯示原生分類選項，展開選取 Chrome 分頁與桌面視窗（零 rules/ 汙染）',
+                  title: '在聊天框的 @ 選單顯示 Computer Use',
+                  desc: '輸入 @ 時在上方顯示這個分類，用來選 Chrome 分頁與桌面視窗。不會改寫 rules/ 裡的其他檔案。',
                   right: h(Toggle, {
                     checked: settings.mentionMenuEnabled,
                     onChange: v => void updateSetting({ mentionMenuEnabled: v }),
@@ -365,8 +396,8 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                   }),
                 }),
                 h(SettingRow, {
-                  title: '無 CDP 時自動降級同步 rules/chrome-tab-*.md',
-                  desc: '當未開啟除錯埠時自動回退舊版規則檔同步，確保基礎功能不中斷',
+                  title: '沒有除錯埠時改回舊的規則檔',
+                  desc: '沒有除錯埠時，改回同步舊的規則檔，不改寫 rules/ 裡的其他檔案。',
                   right: h(Toggle, {
                     checked: settings.legacyRulesFallback,
                     onChange: v => void updateSetting({ legacyRulesFallback: v }),
@@ -391,8 +422,8 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                   }),
                 }),
                 h(SettingRow, {
-                  title: '背景無感自動更新',
-                  desc: '僅於 main 分支且本機無未提交修改時執行 git pull --ff-only',
+                  title: '背景自動更新',
+                  desc: '只在 main 分支，而且沒有本機修改時更新。',
                   right: h(Toggle, {
                     checked: settings.autoUpdateEnabled,
                     onChange: v => void updateSetting({ autoUpdateEnabled: v }),

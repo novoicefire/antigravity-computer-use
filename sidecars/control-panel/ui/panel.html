@@ -16,7 +16,7 @@
       --cu-card: var(--card, rgba(128, 128, 128, 0.06));
       --cu-border: var(--border, rgba(128, 128, 128, 0.2));
       --hover: rgba(128, 128, 128, 0.11);
-      --accent: #4CCCE0;
+      --accent: var(--primary, #4CCCE0);
       --pass: #10b981;
       --warn: #f59e0b;
       --fail: #ef4444;
@@ -201,7 +201,7 @@
       gap: 4px;
     }
     .swatch.selected {
-      box-shadow: 0 0 0 2px var(--fg);
+      box-shadow: 0 0 0 2px var(--accent);
       border-color: transparent;
     }
     .swatch-dot {
@@ -253,11 +253,11 @@
     .btn:hover { background: var(--hover); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary {
-      background: var(--fg);
-      color: var(--bg);
+      background: var(--accent);
+      color: var(--primary-foreground, #fff);
       border-color: transparent;
     }
-    .btn-primary:hover { opacity: 0.9; background: var(--fg); }
+    .btn-primary:hover { opacity: 0.9; background: var(--accent); }
 
     /* Doctor Check Rows */
     .badge {
@@ -368,28 +368,43 @@
     <!-- 分頁 1：設定 -->
     <div id="pane-settings" class="pane active">
       <div>
-        <div class="section-title">螢光邊框與虛擬游標（即時熱載入）</div>
+        <div class="section-title">螢光邊框與游標（改完立刻生效）</div>
         <div class="card">
           <div class="row">
             <div class="label-box">
               <div class="label">顯示視窗圓角螢光外框</div>
-              <div class="desc">背景操作目標視窗或 Chrome 分頁時顯示同色光暈</div>
+              <div class="desc">在目標視窗外緣顯示與游標相同顏色的光暈</div>
             </div>
             <label class="switch"><input id="opt-glowEnabled" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="row-col">
             <div class="label-box">
-              <div class="label">邊框色碼</div>
-              <div class="desc">預設 auto 會自動同步 cua-driver 虛擬游標顏色（#4CCCE0）</div>
+              <div class="label">游標顏色</div>
+              <div class="desc">自動會跟著 Antigravity 的強調色。讀不到強調色時用青藍 #4CCCE0。</div>
             </div>
-            <div class="swatches" id="color-swatches">
-              <button class="swatch" data-color="auto" type="button">Auto</button>
+            <div class="swatches" id="cursor-swatches">
+              <button class="swatch" data-color="auto" type="button">自動（跟 Antigravity 強調色）</button>
               <button class="swatch" data-color="#4CCCE0" type="button"><span class="swatch-dot" style="background:#4CCCE0"></span>青藍</button>
               <button class="swatch" data-color="#5EC0E8" type="button"><span class="swatch-dot" style="background:#5EC0E8"></span>天藍</button>
               <button class="swatch" data-color="#34D399" type="button"><span class="swatch-dot" style="background:#34D399"></span>翠綠</button>
               <button class="swatch" data-color="#A78BFA" type="button"><span class="swatch-dot" style="background:#A78BFA"></span>薰衣草</button>
               <button class="swatch" data-color="#F59E0B" type="button"><span class="swatch-dot" style="background:#F59E0B"></span>琥珀</button>
-              <input id="opt-glowColorPicker" type="color" value="#4CCCE0" title="自訂色碼" />
+              <input id="opt-cursorColorPicker" type="color" value="#4CCCE0" title="自訂顏色" />
+            </div>
+          </div>
+          <div class="row-col">
+            <div class="label-box">
+              <div class="label">邊框顏色</div>
+              <div class="desc">自動會跟著游標顏色。另選顏色時，只改邊框。</div>
+            </div>
+            <div class="swatches" id="color-swatches">
+              <button class="swatch" data-color="auto" type="button">自動（跟著游標）</button>
+              <button class="swatch" data-color="#4CCCE0" type="button"><span class="swatch-dot" style="background:#4CCCE0"></span>青藍</button>
+              <button class="swatch" data-color="#5EC0E8" type="button"><span class="swatch-dot" style="background:#5EC0E8"></span>天藍</button>
+              <button class="swatch" data-color="#34D399" type="button"><span class="swatch-dot" style="background:#34D399"></span>翠綠</button>
+              <button class="swatch" data-color="#A78BFA" type="button"><span class="swatch-dot" style="background:#A78BFA"></span>薰衣草</button>
+              <button class="swatch" data-color="#F59E0B" type="button"><span class="swatch-dot" style="background:#F59E0B"></span>琥珀</button>
+              <input id="opt-glowColorPicker" type="color" value="#4CCCE0" title="自訂顏色" />
             </div>
           </div>
           <div class="row-col">
@@ -403,14 +418,14 @@
           <div class="row">
             <div class="label-box">
               <div class="label">截圖時隱藏光暈與游標</div>
-              <div class="desc">啟用 WDA_EXCLUDEFROMCAPTURE，避免錄影或截圖拍到疊層</div>
+              <div class="desc">擷取畫面時不把外框與游標疊層拍進去</div>
             </div>
             <label class="switch"><input id="opt-excludeFromCapture" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">即時測試光暈預覽</div>
-              <div class="desc">於目前作用中目標視窗短暫閃爍預覽目前色碼</div>
+              <div class="label">測試邊框</div>
+              <div class="desc">在目前的視窗上短暫顯示邊框顏色</div>
             </div>
             <button id="btn-glow-preview" class="btn" type="button">測試預覽</button>
           </div>
@@ -422,8 +437,8 @@
         <div class="card">
           <div class="row">
             <div class="label-box">
-              <div class="label">啟用輸入框即時 @ 選單</div>
-              <div class="desc">輸入 @ 即時顯示 Chrome 分頁與桌面視窗，不汙染 rules/</div>
+              <div class="label">啟用輸入框的 @ 選單</div>
+              <div class="desc">輸入 @ 時顯示 Chrome 分頁與桌面視窗，不會改寫 rules/ 裡的其他檔案</div>
             </div>
             <label class="switch"><input id="opt-mentionMenuEnabled" type="checkbox" /><span class="slider"></span></label>
           </div>
@@ -443,8 +458,8 @@
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">無 CDP 時降級同步 rules/chrome-tab-*.md</div>
-              <div class="desc">未開啟 Antigravity 除錯埠時自動回退舊版規則同步</div>
+              <div class="label">沒有除錯埠時改回舊的規則檔</div>
+              <div class="desc">沒有除錯埠時，改回同步舊的規則檔，不改寫 rules/ 裡的其他檔案。</div>
             </div>
             <label class="switch"><input id="opt-legacyRulesFallback" type="checkbox" /><span class="slider"></span></label>
           </div>
@@ -463,8 +478,8 @@
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">背景無感自動更新</div>
-              <div class="desc">僅於 main 分支且無本機改動時執行 git pull --ff-only</div>
+              <div class="label">背景自動更新</div>
+              <div class="desc">只在 main 分支，而且沒有本機修改時更新。</div>
             </div>
             <label class="switch"><input id="opt-autoUpdateEnabled" type="checkbox" /><span class="slider"></span></label>
           </div>
@@ -597,8 +612,15 @@
         document.querySelectorAll('#color-swatches .swatch').forEach(sw => {
           sw.classList.toggle('selected', sw.dataset.color.toLowerCase() === col.toLowerCase());
         });
-        const picker = document.getElementById('opt-glowColorPicker');
-        if (picker && /^#[0-9a-fA-F]{6}$/.test(col)) picker.value = col;
+        const glowPicker = document.getElementById('opt-glowColorPicker');
+        if (glowPicker && /^#[0-9a-fA-F]{6}$/.test(col)) glowPicker.value = col;
+
+        const cursor = String(s.cursorColor || 'auto');
+        document.querySelectorAll('#cursor-swatches .swatch').forEach(sw => {
+          sw.classList.toggle('selected', sw.dataset.color.toLowerCase() === cursor.toLowerCase());
+        });
+        const cursorPicker = document.getElementById('opt-cursorColorPicker');
+        if (cursorPicker && /^#[0-9a-fA-F]{6}$/.test(cursor)) cursorPicker.value = cursor;
       }
 
       async function savePatch(patch, toastMsg = '設定已即時套用') {
@@ -635,10 +657,22 @@
       }
 
       document.querySelectorAll('#color-swatches .swatch').forEach(sw => {
-        sw.addEventListener('click', () => void savePatch({ glowColor: sw.dataset.color }, `邊框色碼已切換為 ${sw.dataset.color}`));
+        sw.addEventListener('click', () => void savePatch(
+          { glowColor: sw.dataset.color },
+          sw.dataset.color === 'auto' ? '邊框顏色已改為自動' : `邊框顏色已改為 ${sw.dataset.color}`
+        ));
       });
       document.getElementById('opt-glowColorPicker')?.addEventListener('change', e => {
-        void savePatch({ glowColor: e.target.value }, `邊框色碼已更新為 ${e.target.value.toUpperCase()}`);
+        void savePatch({ glowColor: e.target.value }, `邊框顏色已改為 ${e.target.value.toUpperCase()}`);
+      });
+      document.querySelectorAll('#cursor-swatches .swatch').forEach(sw => {
+        sw.addEventListener('click', () => void savePatch(
+          { cursorColor: sw.dataset.color },
+          sw.dataset.color === 'auto' ? '游標顏色已改為自動' : `游標顏色已改為 ${sw.dataset.color}`
+        ));
+      });
+      document.getElementById('opt-cursorColorPicker')?.addEventListener('change', e => {
+        void savePatch({ cursorColor: e.target.value }, `游標顏色已改為 ${e.target.value.toUpperCase()}`);
       });
 
       const holdInput = document.getElementById('opt-glowHoldSec');

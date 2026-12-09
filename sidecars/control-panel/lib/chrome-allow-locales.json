@@ -1,0 +1,497 @@
+{
+  "notice": "Strings copied from Chromium chrome/app/resources/generated_resources_*.xtb (BSD-3-Clause). Messages: IDS_DEV_TOOLS_CONNECTION_DIALOG_TITLE, IDS_DEV_TOOLS_CONNECTION_DIALOG_ALLOW_TEXT, IDS_DEV_TOOLS_CONNECTION_DIALOG_DISABLE_TEXT, IDS_DEV_TOOLS_CONFIRM_DENY_BUTTON. en-US is the grd source text.",
+  "locales": {
+    "af": {
+      "title": "Laat ontfouting oor ’n afstand toe?",
+      "allow": "Laat toe",
+      "disable": "Skakel af in instellings",
+      "deny": "Weier"
+    },
+    "am": {
+      "title": "በርቀት ስህተትን ማረም ይፈቀድ?",
+      "allow": "ፍቀድ",
+      "disable": "በቅንብሮች ውስጥ አጥፋ",
+      "deny": "ከልክል"
+    },
+    "ar": {
+      "title": "السماح بتصحيح الأخطاء عن بُعد؟",
+      "allow": "سماح",
+      "disable": "الإيقاف من خلال \"الإعدادات\"",
+      "deny": "رفض"
+    },
+    "as": {
+      "title": "ৰিম’ট ডিবাগিঙৰ অনুমতি দিবনে?",
+      "allow": "অনুমতি দিয়ক",
+      "disable": "ছেটিংত অফ কৰক",
+      "deny": "অস্বীকাৰ কৰক"
+    },
+    "az": {
+      "title": "Xətaların uzaqdan aradan qaldırılmasına icazə verilsin?",
+      "allow": "İcazə verin",
+      "disable": "Ayarlarda deaktiv edin",
+      "deny": "Rədd edin"
+    },
+    "be": {
+      "title": "Дазволіць аддаленую адладку?",
+      "allow": "Дазволіць",
+      "disable": "Выключыць у наладах",
+      "deny": "Адмовіць"
+    },
+    "bg": {
+      "title": "Разрешавате ли отдалечено отстраняване на грешки?",
+      "allow": "Разрешаване",
+      "disable": "Изключване от настройките",
+      "deny": "Отказ"
+    },
+    "bn": {
+      "title": "রিমোট ডিবাগিংয়ের অনুমতি দিতে চান?",
+      "allow": "অনুমতি দিন",
+      "disable": "সেটিংস থেকে বন্ধ করুন",
+      "deny": "অস্বীকার"
+    },
+    "bs": {
+      "title": "Dozvoliti udaljeno otklanjanje grešaka?",
+      "allow": "Dozvoli",
+      "disable": "Isključi u postavkama",
+      "deny": "Odbij"
+    },
+    "ca": {
+      "title": "Vols permetre la depuració remota?",
+      "allow": "Permet",
+      "disable": "Desactiva a Configuració",
+      "deny": "Denega"
+    },
+    "cs": {
+      "title": "Povolit vzdálené ladění?",
+      "allow": "Povolit",
+      "disable": "Vypnout v nastavení",
+      "deny": "Odmítnout"
+    },
+    "cy": {
+      "title": "Caniatáu dadfygio o bell?",
+      "allow": "Caniatáu",
+      "disable": "Diffodd yn y gosodiadau",
+      "deny": "Gwrthod"
+    },
+    "da": {
+      "title": "Vil du tillade ekstern fejlretning?",
+      "allow": "Tillad",
+      "disable": "Deaktiver i indstillingerne",
+      "deny": "Afvis"
+    },
+    "de": {
+      "title": "Remote-Fehlerbehebung zulassen?",
+      "allow": "Zulassen",
+      "disable": "In den Einstellungen deaktivieren",
+      "deny": "Ablehnen"
+    },
+    "el": {
+      "title": "Να επιτρέπεται η απομακρυσμένη αποσφαλμάτωση;",
+      "allow": "Επιτρέπεται",
+      "disable": "Απενεργοποίηση στις ρυθμίσεις",
+      "deny": "Άρνηση"
+    },
+    "en-GB": {
+      "title": "Allow remote debugging?",
+      "allow": "Allow",
+      "disable": "Turn off in settings",
+      "deny": "Deny"
+    },
+    "en-US": {
+      "title": "Allow remote debugging?",
+      "allow": "Allow",
+      "disable": "Turn off in settings",
+      "deny": "Deny"
+    },
+    "es": {
+      "title": "¿Permitir depuración remota?",
+      "allow": "Permitir",
+      "disable": "Desactivar en la configuración",
+      "deny": "Denegar"
+    },
+    "es-419": {
+      "title": "¿Deseas permitir la depuración remota?",
+      "allow": "Permitir",
+      "disable": "Desactivar en Configuración",
+      "deny": "Rechazar"
+    },
+    "et": {
+      "title": "Kas lubada kaugsilumine?",
+      "allow": "Luba",
+      "disable": "Lülitage seadetes välja",
+      "deny": "Keela"
+    },
+    "eu": {
+      "title": "Urruneko arazketa egiteko baimena eman nahi duzu?",
+      "allow": "Baimendu",
+      "disable": "Desaktibatu ezarpenetan",
+      "deny": "Ukatu"
+    },
+    "fa": {
+      "title": "اشکال‌زدایی از راه دور مجاز شود؟",
+      "allow": "اجازه دادن",
+      "disable": "خاموش کردن در «تنظیمات»",
+      "deny": "رد کردن"
+    },
+    "fi": {
+      "title": "Sallitaanko vianetsintä etänä?",
+      "allow": "Salli",
+      "disable": "Laita pois päältä asetuksista",
+      "deny": "Estä"
+    },
+    "fil": {
+      "title": "Payagan ang remote na pag-debug?",
+      "allow": "Payagan",
+      "disable": "I-off sa mga setting",
+      "deny": "Tanggihan"
+    },
+    "fr": {
+      "title": "Autoriser le débogage à distance ?",
+      "allow": "Autoriser",
+      "disable": "Désactiver dans les paramètres",
+      "deny": "Refuser"
+    },
+    "fr-CA": {
+      "title": "Autoriser le débogage à distance?",
+      "allow": "Autoriser",
+      "disable": "Désactiver dans les paramètres",
+      "deny": "Refuser"
+    },
+    "gl": {
+      "title": "Queres permitir a depuración remota?",
+      "allow": "Permitir",
+      "disable": "Desactivar na configuración",
+      "deny": "Denegar"
+    },
+    "gu": {
+      "title": "રિમોટ ડિબગીંગને મંજૂરી આપીએ?",
+      "allow": "મંજૂરી આપો",
+      "disable": "સેટિંગમાં બંધ કરો",
+      "deny": "નકારો"
+    },
+    "hi": {
+      "title": "क्या आपको बाहरी ऐप्लिकेशन के ज़रिए डिबग करने की अनुमति देनी है?",
+      "allow": "अनुमति दें",
+      "disable": "सेटिंग में जाकर बंद करें",
+      "deny": "अस्वीकार करें"
+    },
+    "hr": {
+      "title": "Želite li omogućiti daljinsko uklanjanje programskih pogrešaka?",
+      "allow": "Dopusti",
+      "disable": "Isključite u postavkama",
+      "deny": "Odbij"
+    },
+    "hu": {
+      "title": "Engedélyezi a távoli hibaelhárítást?",
+      "allow": "Engedélyezés",
+      "disable": "Kikapcsolás a beállításokban",
+      "deny": "Megtagadás"
+    },
+    "hy": {
+      "title": "Թույլատրե՞լ հեռակա վրիպազերծումը",
+      "allow": "Թույլ տալ",
+      "disable": "Անջատել կարգավորումներում",
+      "deny": "Մերժել"
+    },
+    "id": {
+      "title": "Izinkan proses debug jarak jauh?",
+      "allow": "Izinkan",
+      "disable": "Nonaktifkan di setelan",
+      "deny": "Tolak"
+    },
+    "is": {
+      "title": "Leyfa villuleit um fjartengingu?",
+      "allow": "Leyfa",
+      "disable": "Slökkva í stillingum",
+      "deny": "Hafna"
+    },
+    "it": {
+      "title": "Vuoi consentire il debug remoto?",
+      "allow": "Consenti",
+      "disable": "Disattiva nelle impostazioni",
+      "deny": "Non consentire"
+    },
+    "iw": {
+      "title": "לאפשר ניפוי באגים מרחוק?",
+      "allow": "זה בסדר",
+      "disable": "אפשר להשבית את ההגדרה הזו בהגדרות",
+      "deny": "דחייה"
+    },
+    "ja": {
+      "title": "リモート デバッグを許可しますか？",
+      "allow": "許可する",
+      "disable": "[設定] でオフにする",
+      "deny": "拒否"
+    },
+    "ka": {
+      "title": "გსურთ დისტანციური გამართვის დაშვება?",
+      "allow": "დაშვება",
+      "disable": "გამორთვა პარამეტრებიდან",
+      "deny": "უარყოფა"
+    },
+    "kk": {
+      "title": "Қашықтан түзетуге рұқсат беру қажет пе?",
+      "allow": "Рұқсат беру",
+      "disable": "\"Параметрлер\" бөлімінен өшіру",
+      "deny": "Тыйым салу"
+    },
+    "km": {
+      "title": "អនុញ្ញាតឱ្យ​ជួសជុល​ពីចម្ងាយ​ឬទេ?",
+      "allow": "អនុញ្ញាត",
+      "disable": "បិទ​នៅក្នុង​ការកំណត់",
+      "deny": "បដិសេធ"
+    },
+    "kn": {
+      "title": "ರಿಮೋಟ್ ಡೀಬಗ್ ಮಾಡುವಿಕೆಯನ್ನು ಅನುಮತಿಸಬೇಕೇ?",
+      "allow": "ಅನುಮತಿಸಿ",
+      "disable": "ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಆಫ್ ಮಾಡಿ",
+      "deny": "ನಿರಾಕರಿಸಿ"
+    },
+    "ko": {
+      "title": "원격 디버깅을 허용하시겠습니까?",
+      "allow": "허용",
+      "disable": "설정에서 사용 중지",
+      "deny": "거부"
+    },
+    "ky": {
+      "title": "Алыстан мүчүлүштүктөрдү оңдоого уруксат бересизби?",
+      "allow": "Ооба",
+      "disable": "Параметрлерден өчүрүү",
+      "deny": "Четке кагуу"
+    },
+    "lo": {
+      "title": "ອະນຸຍາດໃຫ້ໃຊ້ການດີບັກຈາກໄລຍະໄກບໍ?",
+      "allow": "ອະ​ນຸ​ຍາດ​",
+      "disable": "ປິດໃນການຕັ້ງຄ່າ",
+      "deny": "ປະຕິເສດ"
+    },
+    "lt": {
+      "title": "Leisti nuotolinį derinimą?",
+      "allow": "Leisti",
+      "disable": "Išjungti nustatymuose",
+      "deny": "Uždrausti"
+    },
+    "lv": {
+      "title": "Vai atļaut attālu atkļūdošanu?",
+      "allow": "Atļaut",
+      "disable": "Izslēgt iestatījumos",
+      "deny": "Neatļaut"
+    },
+    "mk": {
+      "title": "Да се дозволи далечинско отстранување грешки?",
+      "allow": "Дозволи",
+      "disable": "Исклучете во „Поставки“",
+      "deny": "Одбиј"
+    },
+    "ml": {
+      "title": "റിമോട്ട് ഡീബഗ് ചെയ്യൽ അനുവദിക്കണോ?",
+      "allow": "അനുവദിക്കൂ",
+      "disable": "ക്രമീകരണത്തിൽ ഓഫാക്കുക",
+      "deny": "നിരസിക്കൂ"
+    },
+    "mn": {
+      "title": "Алсын дебаг хийхийг зөвшөөрөх үү?",
+      "allow": "Зөвшөөрөх",
+      "disable": "Тохиргооноос унтраах",
+      "deny": "Татгалзах"
+    },
+    "mr": {
+      "title": "रिमोट डीबगिंगला अनुमती द्यायची आहे का?",
+      "allow": "परवानगी द्या",
+      "disable": "सेटिंग्जमध्ये बंद करा",
+      "deny": "नकार द्या"
+    },
+    "ms": {
+      "title": "Benarkan penyahpepijatan jauh?",
+      "allow": "Benarkan",
+      "disable": "Matikan dalam tetapan",
+      "deny": "Nafikan"
+    },
+    "my": {
+      "title": "အဝေးမှ အမှားရှာပြင်ခြင်းကို ခွင့်ပြုမလား",
+      "allow": "ခွင့်ပြုရန်",
+      "disable": "ဆက်တင်များတွင် ပိတ်ရန်",
+      "deny": "ငြင်းပယ်"
+    },
+    "ne": {
+      "title": "टाढैबाट डिबग गर्ने अनुमति दिने हो?",
+      "allow": "अनुमति दिनुहोस्",
+      "disable": "सेटिङमा गई अफ गर्नुहोस्",
+      "deny": "अस्वीकार गर्नुहोस्"
+    },
+    "nl": {
+      "title": "Foutopsporing op afstand toestaan?",
+      "allow": "Toestaan",
+      "disable": "Uitzetten in Instellingen",
+      "deny": "Weigeren"
+    },
+    "no": {
+      "title": "Vil du tillate ekstern feilsøking?",
+      "allow": "Tillat",
+      "disable": "Slå av i innstillingene",
+      "deny": "Ikke tillat"
+    },
+    "or": {
+      "title": "ରିମୋଟ ଡିବଗିଂ ପାଇଁ ଅନୁମତି ଦେବେ?",
+      "allow": "ଅନୁମତି",
+      "disable": "ସେଟିଂସରେ ବନ୍ଦ କରନ୍ତୁ",
+      "deny": "ଅସ୍ଵୀକାର"
+    },
+    "pa": {
+      "title": "ਕੀ ਰਿਮੋਟ ਡੀਬੱਗਿੰਗ ਦੀ ਆਗਿਆ ਦੇਣੀ ਹੈ?",
+      "allow": "ਆਗਿਆ ਦਿਓ",
+      "disable": "ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬੰਦ ਕਰੋ",
+      "deny": "ਅਸਵੀਕਾਰ ਕਰੋ"
+    },
+    "pl": {
+      "title": "Czy zezwalać na debugowanie zdalne?",
+      "allow": "Zezwalaj",
+      "disable": "Wyłącz w ustawieniach",
+      "deny": "Odmawiaj"
+    },
+    "pt-BR": {
+      "title": "Permitir a depuração remota?",
+      "allow": "Permitir",
+      "disable": "Desativar nas configurações",
+      "deny": "Negar"
+    },
+    "pt-PT": {
+      "title": "Permitir depuração remota?",
+      "allow": "Permitir",
+      "disable": "Desativar nas definições",
+      "deny": "Recusar"
+    },
+    "ro": {
+      "title": "Permiți remedierea erorilor de la distanță?",
+      "allow": "Permite",
+      "disable": "Dezactivează din setări",
+      "deny": "Refuză"
+    },
+    "ru": {
+      "title": "Разрешить удаленную отладку?",
+      "allow": "Разрешить",
+      "disable": "Отключить в настройках",
+      "deny": "Запретить"
+    },
+    "si": {
+      "title": "දුරස්ථ නිදොස් කිරීමට ඉඩ දෙන්න ද?",
+      "allow": "ඉඩදෙන්න",
+      "disable": "සැකසීම් තුළ ක්‍රියාවිරහිත කරන්න",
+      "deny": "ප්‍රතික්ෂේප කරන්න"
+    },
+    "sk": {
+      "title": "Chcete povoliť vzdialené ladenie?",
+      "allow": "Povoliť",
+      "disable": "Vypnúť v nastaveniach",
+      "deny": "Odmietnuť"
+    },
+    "sl": {
+      "title": "Ali dovolite iskanje in odpravljanje napak pri daljinskih upravljalnikih?",
+      "allow": "Dovoli",
+      "disable": "Izklopi v nastavitvah",
+      "deny": "Ne dovoli"
+    },
+    "sq": {
+      "title": "Të lejohet korrigjimi në distancë?",
+      "allow": "Lejo",
+      "disable": "Çaktivizo te \"Cilësimet\"",
+      "deny": "Refuzo"
+    },
+    "sr": {
+      "title": "Желите да дозволите даљинско отклањање грешака?",
+      "allow": "Дозволи",
+      "disable": "Искључи у подешавањима",
+      "deny": "Одбиј"
+    },
+    "sr-Latn": {
+      "title": "Želite da dozvolite daljinsko otklanjanje grešaka?",
+      "allow": "Dozvoli",
+      "disable": "Isključi u podešavanjima",
+      "deny": "Odbij"
+    },
+    "sv": {
+      "title": "Vill du tillåta fjärrfelsökning?",
+      "allow": "Tillåt",
+      "disable": "Inaktivera i inställningarna",
+      "deny": "Neka"
+    },
+    "sw": {
+      "title": "Ungependa kuruhusu utatuzi wa mbali?",
+      "allow": "Ruhusu",
+      "disable": "Zima katika mipangilio",
+      "deny": "Kataza"
+    },
+    "ta": {
+      "title": "தொலைநிலை பிழைதிருத்தத்தை அனுமதிக்கவா?",
+      "allow": "அனுமதி",
+      "disable": "அமைப்புகளில் ஆஃப் செய்",
+      "deny": "மறு"
+    },
+    "te": {
+      "title": "రిమోట్ డీబగ్గింగ్‌ను అనుమతించాలా?",
+      "allow": "అనుమతించండి",
+      "disable": "సెట్టింగ్‌లలో ఆఫ్ చేయండి",
+      "deny": "తిరస్కరించు"
+    },
+    "th": {
+      "title": "อนุญาตให้ใช้การแก้ไขข้อบกพร่องจากระยะไกลใช่ไหม",
+      "allow": "อนุญาต",
+      "disable": "ปิดในการตั้งค่า",
+      "deny": "ปฏิเสธ"
+    },
+    "tr": {
+      "title": "Uzaktan hata ayıklamaya izin verilsin mi?",
+      "allow": "İzin ver",
+      "disable": "Ayarlar'da kapatın",
+      "deny": "Reddet"
+    },
+    "uk": {
+      "title": "Дозволити дистанційне налагодження?",
+      "allow": "Дозволити",
+      "disable": "Вимкнути в налаштуваннях",
+      "deny": "Відмовити"
+    },
+    "ur": {
+      "title": "ریموٹ ڈیبگنگ کی اجازت دیں؟",
+      "allow": "اجازت دیں",
+      "disable": "ترتیبات میں آف کریں",
+      "deny": "مسترد کریں"
+    },
+    "uz": {
+      "title": "Masofadan nosozliklarni tuzatish uchun ruxsat berilsinmi?",
+      "allow": "Ruxsat berish",
+      "disable": "Sozlamalardan faolsizlantirish",
+      "deny": "Taqiqlash"
+    },
+    "vi": {
+      "title": "Cho phép gỡ lỗi từ xa?",
+      "allow": "Cho phép",
+      "disable": "Tắt trong phần cài đặt",
+      "deny": "Từ chối"
+    },
+    "zh-CN": {
+      "title": "要允许远程调试吗？",
+      "allow": "允许",
+      "disable": "在“设置”中关闭",
+      "deny": "拒绝"
+    },
+    "zh-HK": {
+      "title": "允許遠端偵錯嗎？",
+      "allow": "允許",
+      "disable": "在設定中關閉",
+      "deny": "拒絕"
+    },
+    "zh-TW": {
+      "title": "允許遠端偵錯嗎？",
+      "allow": "允許",
+      "disable": "前往設定關閉",
+      "deny": "拒絕"
+    },
+    "zu": {
+      "title": "Vumela ukulungisa iphutha kokulawula okude?",
+      "allow": "Vumela",
+      "disable": "Vala amasethingi",
+      "deny": "Phika"
+    }
+  }
+}

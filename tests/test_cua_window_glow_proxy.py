@@ -298,11 +298,37 @@ class TestCoreProxyLogic(IsolatedProxyTestCase):
         self.assertEqual(args["tab_id"], "tab-B2")
 
     def test_cursor_color_resolution(self) -> None:
-        with mock.patch.dict(os.environ, {"CUA_GLOW_COLOR": "auto"}, clear=False):
+        data = os.path.join(self._tmpdir.name, "plugin_data")
+        os.makedirs(data, exist_ok=True)
+        with mock.patch.dict(os.environ, {"CUA_GLOW_COLOR": "auto", "CUA_CURSOR_COLOR": ""}, clear=False):
             self.assertEqual(proxy_mod.resolve_cua_cursor_color("agy-cursor"), (0x4C, 0xCC, 0xE0))
+            self.assertEqual(proxy_mod.resolve_agent_cursor_color(), (0x4C, 0xCC, 0xE0))
             self.assertEqual(proxy_mod.resolve_cua_cursor_color("default"), (0x5E, 0xC0, 0xE8))
-        with mock.patch.dict(os.environ, {"CUA_GLOW_COLOR": "#A855F7"}, clear=False):
+            with open(os.path.join(data, "accent.json"), "w", encoding="utf-8") as handle:
+                json.dump({"color": "#336699"}, handle)
+            proxy_mod._ACCENT_CACHE["mtime"] = -1.0
+            self.assertEqual(proxy_mod.resolve_agent_cursor_color(), (0x33, 0x66, 0x99))
+            self.assertEqual(proxy_mod.resolve_cua_cursor_color("agy-cursor"), (0x33, 0x66, 0x99))
+            self.assertEqual(
+                proxy_mod.resolve_cua_cursor_color("agy-chrome-allow"),
+                proxy_mod._session_palette_color("agy-chrome-allow"),
+            )
+            with open(os.path.join(data, "settings.json"), "w", encoding="utf-8") as handle:
+                json.dump({"cursorColor": "#112233", "glowColor": "auto"}, handle)
+            proxy_mod._SHARED_SETTINGS_CACHE["mtime"] = -1.0
+            self.assertEqual(proxy_mod.resolve_agent_cursor_color(), (0x11, 0x22, 0x33))
+        with mock.patch.dict(os.environ, {"CUA_GLOW_COLOR": "#A855F7", "CUA_CURSOR_COLOR": ""}, clear=False):
             self.assertEqual(proxy_mod.resolve_cua_cursor_color("agy-cursor"), (0xA8, 0x55, 0xF7))
+            self.assertEqual(proxy_mod.resolve_agent_cursor_color(), (0x11, 0x22, 0x33))
+
+    def test_code_reload_waits_for_runtime_files_only(self) -> None:
+        self.assertFalse(proxy_mod.update_needs_process_restart(["README.md", "CHANGELOG.md"]))
+        self.assertTrue(proxy_mod.update_needs_process_restart(["sidecars/control-panel/lib/chrome-allow-locales.json"]))
+        self.assertTrue(proxy_mod.update_needs_process_restart(["bin/cua_window_glow_proxy.py"]))
+        self.assertTrue(proxy_mod.update_needs_process_restart(["mcp_config.json"]))
+        self.assertTrue(proxy_mod.sidecar_command_is_computer_use(r"node C:\plugin\sidecars\control-panel\main.mjs"))
+        self.assertFalse(proxy_mod.sidecar_command_is_computer_use(r"python C:\plugin\bin\cua_window_glow_proxy.py"))
+        self.assertFalse(proxy_mod.allow_click_is_active())
 
     def test_auto_update_guardrails_in_isolated_dir(self) -> None:
         with mock.patch.dict(os.environ, {"CUA_AUTO_UPDATE": "false"}, clear=False):

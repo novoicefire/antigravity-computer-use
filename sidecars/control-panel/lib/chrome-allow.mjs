@@ -6,21 +6,19 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { findCuaDriverBinary } from './doctor.mjs';
+import { writeAllowClickActive } from './settings.mjs';
+import {
+  ALLOW_LABELS,
+  REFUSE_LABELS,
+  TITLE_PHRASES,
+  TREE_QUERY,
+  isAllowButtonLabel,
+  isRemoteDebuggingTitle,
+} from './chrome-allow-strings.mjs';
 
+export { isAllowButtonLabel, isRemoteDebuggingTitle, TREE_QUERY };
 export const SESSION = 'agy-chrome-allow';
 const PIN_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'pin_allow_cursor.py');
-export const TREE_QUERY = '允許遠端偵錯|允许远程调试|Allow remote debugging|remote debugging|允許|允许|Allow';
-
-const TITLE_RE = /允許遠端偵錯|允许远程调试|允許遠程調試|allow remote debugging|remote debugging/i;
-
-export function isRemoteDebuggingTitle(text) {
-  return TITLE_RE.test(String(text || ''));
-}
-
-export function isAllowButtonLabel(text) {
-  const label = String(text || '').replace(/\s+/g, '').toLowerCase();
-  return label === 'allow' || label === '允許' || label === '允许';
-}
 
 export function selectCursorOverlaysInsideDialog(overlays, dialog) {
   const left = Number(dialog?.x);
@@ -147,8 +145,9 @@ export function startAllowCursorPin({ spawnImpl = spawn, scriptPath = PIN_SCRIPT
 export function isChromeApprovalWindow(win) {
   const app = String(win?.app_name || '').toLowerCase();
   const title = String(win?.title || '');
+  if (app.includes('msedge') || /(^|[^a-z])edge([^a-z]|$)/.test(app)) return false;
   const chrome = app.includes('chrome') || /google chrome/i.test(title);
-  if (!chrome || win?.minimized || win?.is_on_screen === false) return false;
+  if (!chrome || win?.minimized) return false;
   if (isRemoteDebuggingTitle(title)) return true;
   return /google chrome/i.test(title);
 }
@@ -233,6 +232,7 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $titles = @($env:CUA_ALLOW_TITLES -split [char]10 | Where-Object { $_ })
 $buttons = @($env:CUA_ALLOW_BUTTONS -split [char]10 | Where-Object { $_ })
+$refuse = @($env:CUA_ALLOW_REFUSE -split [char]10 | Where-Object { $_ })
 function Test-Title([string]$name) {
   if (-not $name) { return $false }
   foreach ($t in $titles) {
@@ -242,7 +242,8 @@ function Test-Title([string]$name) {
 }
 function Test-Allow([string]$name) {
   $n = ([string]$name -replace '\\s', '').ToLower()
-  foreach ($b in $buttons) { if ($n -eq $b.ToLower()) { return $true } }
+  foreach ($b in $refuse) { if ($n -eq (($b -replace '\\s', '').ToLower())) { return $false } }
+  foreach ($b in $buttons) { if ($n -eq (($b -replace '\\s', '').ToLower())) { return $true } }
   return $false
 }
 function Invoke-Allow($el) {
@@ -253,17 +254,16 @@ function Invoke-Allow($el) {
   } catch { return $false }
 }
 $chrome = @{}
-Get-Process -Name chrome, msedge -ErrorAction SilentlyContinue | ForEach-Object { $chrome[[int]$_.Id] = $true }
+Get-Process -Name chrome -ErrorAction SilentlyContinue | ForEach-Object { $chrome[[int]$_.Id] = $true }
 if ($chrome.Count -eq 0) { Write-Output 'miss'; exit 0 }
 $root = [System.Windows.Automation.AutomationElement]::RootElement
-$windowType = New-Object System.Windows.Automation.PropertyCondition (
-  [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-  [System.Windows.Automation.ControlType]::Window)
-$windows = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, $windowType))
+$windows = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition))
 $targets = @()
 foreach ($win in $windows) {
   try { $cur = $win.Current } catch { continue }
   if (-not $chrome.ContainsKey([int]$cur.ProcessId)) { continue }
+  $type = [string]$cur.ControlType.ProgrammaticName
+  if ($type -ne 'ControlType.Window' -and $type -ne 'ControlType.Pane') { continue }
   $targets += $win
 }
 $dialogFirst = @($targets | Where-Object { Test-Title $_.Current.Name })
@@ -325,8 +325,9 @@ export function createUiaAllowClicker({ spawnImpl = spawn, timeoutMs = 12000 } =
           stdio: ['pipe', 'pipe', 'pipe'],
           env: {
             ...process.env,
-            CUA_ALLOW_TITLES: ['允許遠端偵錯', '允许远程调试', 'Allow remote debugging', 'remote debugging'].join('\n'),
-            CUA_ALLOW_BUTTONS: ['允許', '允许', 'Allow'].join('\n'),
+            CUA_ALLOW_TITLES: TITLE_PHRASES.join('\n'),
+            CUA_ALLOW_BUTTONS: ALLOW_LABELS.join('\n'),
+            CUA_ALLOW_REFUSE: REFUSE_LABELS.join('\n'),
           },
         });
       } catch (err) {
@@ -432,10 +433,11 @@ export async function runRemoteDebuggingApproval({
   let failures = 0;
   let clicks = 0;
   let idlePasses = 0;
+  const clickedWindows = new Set();
   const started = now();
 
   try {
-  if (pin?.ready) await pin.ready();
+  try { if (pin?.ready) await pin.ready(); } catch {}
   while (!signal?.aborted && !finished && clicks < 6 && now() - started < maxMs) {
     try {
       let clickedThisPass = false;
@@ -453,7 +455,7 @@ export async function runRemoteDebuggingApproval({
       if (!clickedThisPass && invoke) {
         const listed = await invoke('list_windows', {
           app: 'chrome',
-          on_screen_only: true,
+          on_screen_only: false,
           session: SESSION,
         });
         const windows = (Array.isArray(listed?.windows) ? listed.windows : [])
@@ -465,6 +467,7 @@ export async function runRemoteDebuggingApproval({
         }
         for (const win of windows) {
           if (signal?.aborted || finished || clicks >= 6) break;
+          if (clickedWindows.has(win.window_id)) continue;
           const state = await invoke('get_window_state', {
             pid: win.pid,
             window_id: win.window_id,
@@ -489,6 +492,7 @@ export async function runRemoteDebuggingApproval({
             delivery_mode: 'background',
             session: SESSION,
           });
+          clickedWindows.add(win.window_id);
           clicks += 1;
           clickedThisPass = true;
           break;
@@ -519,8 +523,12 @@ export function startRemoteDebuggingApproval({ signal, done, env = process.env }
   const stop = () => controller.abort();
   if (signal?.aborted) return stop;
   signal?.addEventListener?.('abort', stop, { once: true });
+  writeAllowClickActive(true);
   void runRemoteDebuggingApproval({ signal: controller.signal, done, env })
-    .finally(() => signal?.removeEventListener?.('abort', stop))
+    .finally(() => {
+      writeAllowClickActive(false);
+      signal?.removeEventListener?.('abort', stop);
+    })
     .catch(() => {});
   return stop;
 }
@@ -543,7 +551,9 @@ if (isDirectRun()) {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
   process.stdin.resume();
+  writeAllowClickActive(true);
   runRemoteDebuggingApproval({ signal: controller.signal, maxMs }).finally(() => {
+    writeAllowClickActive(false);
     clearTimeout(timer);
   });
 }

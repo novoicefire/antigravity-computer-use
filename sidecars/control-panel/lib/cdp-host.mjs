@@ -10,6 +10,7 @@ import {
   getAntigravityDevToolsPortFile,
   getPluginDataDir,
   triggerGlowPreview,
+  writeAccentColor,
   writeRuntimeState,
 } from './settings.mjs';
 import { listLiveTargets, listMaterializedTargets, materializeTargetFile, readChromeCdpEndpoint } from './targets.mjs';
@@ -237,6 +238,9 @@ export function startCdpNativeHost({
         reply = { ok: true, data: settingsStore.update(req.patch || {}) };
       } else if (req.method === 'settings.reset') {
         reply = { ok: true, data: settingsStore.reset() };
+      } else if (req.method === 'theme.accent') {
+        const saved = writeAccentColor(req.color, { dataDir });
+        reply = saved ? { ok: true, data: saved } : { ok: false, error: '強調色無法讀取' };
       } else if (req.method === 'glow.preview') {
         reply = {
           ok: true,

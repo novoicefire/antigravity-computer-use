@@ -33,7 +33,9 @@ import { createChromeTabDiscovery } from '../sidecars/control-panel/lib/chrome-d
 import { chromeMentionConnectOffer, chromeMentionKindVisible } from '../sidecars/control-panel/lib/chrome-mention.mjs';
 import {
   findRemoteDebuggingAllowButton,
+  isAllowButtonLabel,
   isChromeApprovalWindow,
+  isRemoteDebuggingTitle,
   runRemoteDebuggingApproval,
   selectCursorOverlaysInsideDialog,
   selectAllowCursorOverlays,
@@ -68,6 +70,10 @@ test('settings store persists, sanitizes bounds, notifies subscribers, and reset
       mentionShowDesktopWindows: false,
     });
     assert.equal(updated.glowColor, '#34D399');
+    assert.equal(updated.cursorColor, 'auto');
+    const colored = store.update({ cursorColor: 'a855f7' });
+    assert.equal(colored.cursorColor, '#A855F7');
+    assert.equal(sanitizeSettingsPatch({ cursorColor: 'nope' }, colored).cursorColor, '#A855F7');
     assert.equal(updated.glowHoldSec, 15);
     assert.equal(updated.autoUpdateIntervalHours, 0);
     assert.equal(updated.mentionShowDesktopWindows, false);
@@ -573,6 +579,93 @@ test('remote debugging approval clicks only the browser Allow button', async () 
   });
   assert.equal(nativeResult.clicks, 1);
   assert.deepEqual(nativeCalls, ['uia']);
+});
+
+test('remote debugging approval ignores screen position, unknown labels, and a missing cursor pin', async () => {
+  assert.equal(isRemoteDebuggingTitle('remote debugging'), false);
+  assert.equal(isRemoteDebuggingTitle('要允许远程调试吗？'), true);
+  assert.equal(isRemoteDebuggingTitle('允許遠端偵錯嗎？'), true);
+  assert.equal(isAllowButtonLabel('允許'), true);
+  assert.equal(isAllowButtonLabel('OK'), false);
+  assert.equal(isAllowButtonLabel('拒絕'), false);
+  assert.equal(isChromeApprovalWindow({
+    app_name: 'chrome.exe',
+    title: '允許遠端偵錯嗎？',
+    minimized: false,
+    is_on_screen: false,
+  }), true);
+  assert.equal(isChromeApprovalWindow({ app_name: 'msedge.exe', title: 'Allow remote debugging?' }), false);
+  assert.equal(findRemoteDebuggingAllowButton({
+    windowTitle: 'Allow remote debugging?',
+    elements: [
+      { label: 'Allow', role: 'Button', element_token: 's1:1', enabled: true },
+      { label: 'Allow', role: 'Button', element_token: 's1:2', enabled: true },
+    ],
+  }), null);
+
+  const calls = [];
+  const result = await runRemoteDebuggingApproval({
+    sleep: async () => {},
+    pinCursor: {
+      ready() { return Promise.reject(new Error('pin missing')); },
+      watch() {},
+      stop() {},
+    },
+    callTool: async (tool, args) => {
+      calls.push({ tool, args });
+      if (tool === 'list_windows') {
+        return {
+          windows: [
+            { app_name: 'chrome.exe', title: '允許遠端偵錯嗎？', pid: 9, window_id: 11, minimized: false, is_on_screen: false },
+            { app_name: 'msedge.exe', title: 'Allow remote debugging?', pid: 8, window_id: 12, minimized: false, is_on_screen: true },
+          ],
+        };
+      }
+      if (tool === 'get_window_state') {
+        return {
+          window_title: '允許遠端偵錯嗎？',
+          elements: [{ label: '允許', role: 'Button', element_token: 's11:1', enabled: true }],
+        };
+      }
+      return { ok: true };
+    },
+  });
+  assert.equal(result.clicks, 1);
+  const listed = calls.find(call => call.tool === 'list_windows');
+  assert.equal(listed.args.on_screen_only, false);
+  const click = calls.find(call => call.tool === 'click');
+  assert.equal(click.args.pid, 9);
+  assert.equal(click.args.element_token, 's11:1');
+  assert.equal(click.args.x, undefined);
+  assert.equal(click.args.y, undefined);
+
+  let finished;
+  const done = new Promise(resolve => { finished = resolve; });
+  const clicked = [];
+  await runRemoteDebuggingApproval({
+    done,
+    sleep: async () => {},
+    callTool: async (tool, args) => {
+      if (tool === 'list_windows') {
+        return {
+          windows: [
+            { app_name: 'chrome.exe', title: 'Allow remote debugging?', pid: 3, window_id: 21, minimized: false, is_on_screen: false },
+            { app_name: 'chrome.exe', title: '要允许远程调试吗？', pid: 4, window_id: 22, minimized: false, is_on_screen: true },
+          ],
+        };
+      }
+      if (tool === 'get_window_state') {
+        return {
+          window_title: args.window_id === 22 ? '要允许远程调试吗？' : 'Allow remote debugging?',
+          elements: [{ label: args.window_id === 22 ? '允许' : 'Allow', role: 'Button', element_token: `s${args.window_id}:1`, enabled: true }],
+        };
+      }
+      clicked.push(args.pid);
+      if (clicked.length >= 2) finished();
+      return { ok: true };
+    },
+  });
+  assert.deepEqual(clicked.sort(), [3, 4]);
 });
 
 test('health check recognizes Chrome with and without HTTP tab discovery', async t => {

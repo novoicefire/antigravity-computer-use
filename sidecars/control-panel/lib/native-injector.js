@@ -31,6 +31,7 @@
   let settings = {
     glowEnabled: true,
     glowColor: 'auto',
+    cursorColor: 'auto',
     glowHoldSec: 3.5,
     excludeFromCapture: false,
     mentionMenuEnabled: true,
@@ -615,7 +616,7 @@
         padding: 0;
         transition: background-color 140ms ease;
       }
-      .cu-page-switch.cu-on { background: #4CCCE0; }
+      .cu-page-switch.cu-on { background: var(--primary, #4CCCE0); }
       .cu-page-knob {
         position: absolute;
         top: 2px;
@@ -643,7 +644,7 @@
         gap: 6px;
       }
       .cu-page-swatch.cu-selected {
-        box-shadow: 0 0 0 2px var(--foreground);
+        box-shadow: 0 0 0 2px var(--primary, #4CCCE0);
         border-color: transparent;
       }
       .cu-page-swatch-dot { width: 11px; height: 11px; border-radius: 50%; }
@@ -656,7 +657,7 @@
         padding: 2px;
         cursor: pointer;
       }
-      .cu-page-range { width: 100%; accent-color: #4CCCE0; cursor: pointer; }
+      .cu-page-range { width: 100%; accent-color: var(--primary, #4CCCE0); cursor: pointer; }
       .cu-page-mono { font-size: 12.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
       .cu-page-num, .cu-page-search {
         background: var(--background);
@@ -683,8 +684,8 @@
       .cu-page-btn:hover { background: var(--sidebar-muted, rgba(128,128,128,0.12)); }
       .cu-page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
       .cu-page-btn.cu-primary {
-        background: var(--foreground);
-        color: var(--background);
+        background: var(--primary, #4CCCE0);
+        color: var(--primary-foreground, #fff);
         border-color: transparent;
       }
       .cu-page-badge {
@@ -932,6 +933,38 @@
     }
   }
 
+  function cssColorToHex(value) {
+    const raw = String(value || '').trim();
+    const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const body = hex[1].length === 3 ? hex[1].split('').map(ch => ch + ch).join('') : hex[1];
+      return `#${body.toUpperCase()}`;
+    }
+    const rgb = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+    if (!rgb) return '';
+    const channel = part => Math.max(0, Math.min(255, Math.round(Number(part))));
+    return `#${[channel(rgb[1]), channel(rgb[2]), channel(rgb[3])].map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  }
+
+  let lastAccent = '';
+  let accentObserver = null;
+  let accentTimer = null;
+  function watchClientAccent() {
+    const publish = () => {
+      let color = '';
+      try {
+        color = cssColorToHex(getComputedStyle(document.documentElement).getPropertyValue('--primary'));
+      } catch {}
+      if (!color || color === lastAccent) return;
+      lastAccent = color;
+      void hostCall('theme.accent', { color }).catch(() => {});
+    };
+    publish();
+    accentObserver = new MutationObserver(publish);
+    accentObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (typeof globalThis.setInterval === 'function') accentTimer = globalThis.setInterval(publish, 2000);
+  }
+
   let syncFrame = null;
   function scheduleSyncUI() {
     if (disposed || syncFrame !== null) return;
@@ -940,6 +973,8 @@
       syncUI();
     });
   }
+
+  watchClientAccent();
 
   const observer = new MutationObserver(scheduleSyncUI);
   observer.observe(document.body, { childList: true, subtree: true });
@@ -960,6 +995,8 @@
     dispose() {
       disposed = true;
       observer.disconnect();
+      accentObserver?.disconnect();
+      if (accentTimer && typeof globalThis.clearInterval === 'function') globalThis.clearInterval(accentTimer);
       window.removeEventListener('popstate', scheduleSyncUI);
       if (syncFrame !== null) cancelAnimationFrame(syncFrame);
       unmountSidebar();
