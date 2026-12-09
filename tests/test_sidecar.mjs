@@ -763,9 +763,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.1' });
-    assert.equal(res.version, '2.1.1');
-    assert.equal(res.zipName, 'computer-use-v2.1.1.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.2' });
+    assert.equal(res.version, '2.1.2');
+    assert.equal(res.zipName, 'computer-use-v2.1.2.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 

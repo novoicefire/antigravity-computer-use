@@ -158,7 +158,7 @@ Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `set
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.1.1)
+├── plugin.json                         # Plugin manifest & version (v2.1.2)
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # High-DPI glow border, 60 FPS tab guard, hot-reload settings & ID self-healing
@@ -181,6 +181,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.1.2**: The background Allow click matches Chromium's official dialog title and button text, so it no longer depends on screen size or coordinates. Dialogs on other screens are included; an unknown language is left alone. A clean git install restarts only the sidecar and MCP after runtime files update. Settings add a cursor color that follows the Antigravity accent, and an automatic border color that follows the cursor.
 - **v2.1.1**: The `@` / `@cu:` picker shows Connect Chrome, Reconnect Chrome, or a disabled hint when remote debugging is off. Choosing it does not start an AI turn and does not insert text; the plugin clicks only Allow on "Allow remote debugging?". An open menu reloads into the live tab list without changing the typed `@cu:`. A virtual cursor that floats above the foreground app is moved back to that dialog's layer; cursors already behind the foreground stay put.
 - **v2.1.0**: Automatically clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog in the background via `cua-driver` when connecting or waiting on `chrome-devtools` (`CUA_AUTO_ALLOW_DEBUGGING=0` to revert to manual).
 - **v2.0.1**: Added `/computer-use-guide` interactive tutorial skill and first-install prompt; preserved approved Chrome debugging WebSocket across query timeouts.

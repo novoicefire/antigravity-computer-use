@@ -158,7 +158,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.1.1)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.1.2)
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # 高 DPI 圓角霓虹外框、60 FPS 防漏守衛、設定熱載入與 ID 自癒代理
@@ -193,6 +193,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.1.2**：背景點「允許」改對 Chromium 官方的完整標題與按鈕文字，不再看螢幕尺寸或座標；其他螢幕上的對話框也會點，不認識的語言不點。git 安裝且工作區乾淨時，更新到執行檔會在閒置後只重啟 sidecar 與 MCP。設定新增「游標顏色」，自動跟 Antigravity 強調色，邊框的自動跟著游標。
 - **v2.1.1**：`@` / `@cu:` 依連線狀態顯示「連線 Chrome」、「重新連線 Chrome」或尚未開啟偵錯的提示；點下去不必先開 AI 對話，會在背景只按「允許遠端偵錯嗎？」的允許。選單還開著時，連上後改列出分頁，且不改輸入框文字。這次的虛擬游標若浮到前景程式上，會被壓回對話框那一層。
 - **v2.1.0**：連線 Chrome 遠端偵錯（含 `chrome-devtools` 等待授權時）支援透過 `cua-driver` 在背景自動點擊「允許遠端偵錯嗎？」裡的「允許」（`CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。
 - **v2.0.1**：新增 `/computer-use-guide` 互動教學技能與首次安裝提示；Chrome 分頁查詢逾時後保留已核准的偵錯 WebSocket 供重新整理沿用。

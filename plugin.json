@@ -1,7 +1,7 @@
 {
   "name": "computer-use",
   "displayName": "Computer Use (Background Desktop & Chrome)",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Background control of Windows apps and your existing Chrome tabs, with a native @ target picker, a Computer Use panel, and window glow feedback.",
   "logo": "assets/logo.svg",
   "author": {

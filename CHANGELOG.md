@@ -3,6 +3,36 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.1.2] - 2026-12-09
+
+### 新增
+
+- 背景點「允許遠端偵錯嗎？」不再依螢幕尺寸、座標或這台電腦以前看過的畫面。每次都在當下找出對話框。
+  - 標題必須包含 Chromium 官方翻譯裡的完整句子。只出現「remote debugging」不會點。
+  - 按鈕文字必須和官方的「允許」完全一致。內建 82 個語系，來源是 Chromium 的 `generated_resources`。不認識的語言不點。
+  - 同一視窗裡有兩顆允許時，兩顆都不點。兩個都符合的對話框視窗，會各點一次。
+  - 其他螢幕、被別的視窗擋住的對話框也會點。最小化的略過。只掃 `chrome.exe`，不點 Edge。
+  - 點擊仍只帶程序編號和按鈕代碼，不猜座標。釘虛擬游標若失敗，點擊仍會進行。
+- 用安裝腳本取得、且在 `main`、沒有本機修改時，背景 `git pull` 若更新到 sidecar、`bin/` 或 `mcp_config.json`，會等沒有進行中的操作、也沒有正在點允許，再只重啟 sidecar 與 MCP。Antigravity 本身不重開。只改 README 或 CHANGELOG 不重啟。設定仍是改完立刻生效。
+- 設定新增「游標顏色」，預設「自動（跟 Antigravity 強調色）」。讀的是客戶端的 `--primary`，讀不到時用 `#4CCCE0`。取樣到的色碼不會寫回設定。
+  - 「邊框顏色」的自動改成「自動（跟著游標）」。自己選的色票或自訂顏色直接使用。
+  - 設定頁的開關、主要按鈕和選取的色票也用同一個強調色。左側設定頁與右側面板用同一組色票和台灣用語。
+  - 邊框光暈和點擊時的脈衝會用這個顏色。`cua-driver` 沒有顏色欄位，站著的虛擬箭頭仍是驅動程式自己的色票。點允許用的 `agy-chrome-allow` 游標不跟這個設定變色。
+
+### Added
+
+- The background click on "Allow remote debugging?" no longer depends on screen size, coordinates, or a picture of this computer. The dialog is found live each time.
+  - The title must contain a full phrase from Chromium's official translations. Bare "remote debugging" is not clicked.
+  - The button label must match the official Allow text exactly. Eighty-two locales are bundled from Chromium `generated_resources`. An unknown language is left alone.
+  - Two Allow buttons in one window means neither is clicked. Two matching dialog windows are each clicked once.
+  - Dialogs on other screens, including ones covered by another window, are included. Minimized windows are skipped. Only `chrome.exe` is scanned; Edge is not clicked.
+  - The click still sends only the process id and the button token. If pinning the virtual cursor fails, the click still runs.
+- On a script install that is on a clean `main`, a background `git pull` that changes the sidecar, `bin/`, or `mcp_config.json` waits until nothing is in progress and no Allow click is active, then restarts only the sidecar and MCP. Antigravity itself stays open. README or CHANGELOG-only updates do not restart anything. Settings still apply as soon as they are saved.
+- Settings add **游標顏色** (cursor color), defaulting to automatic, which follows the Antigravity `--primary` accent and falls back to `#4CCCE0`. The sampled hex is not written back into settings.
+  - Automatic **邊框顏色** (border color) follows the cursor. A chosen swatch or custom color is used as entered.
+  - Settings switches, primary buttons, and the selected swatch use the same accent. The left settings page and the right panel share the same swatches and Taiwan wording.
+  - The glow border and the click pulse use this color. `cua-driver` has no color field, so the standing virtual arrow keeps the driver's own palette. The `agy-chrome-allow` cursor used for the Allow click does not follow this setting.
+
 ## [2.1.1] - 2026-12-09
 
 ### 新增
