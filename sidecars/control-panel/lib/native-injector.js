@@ -309,9 +309,137 @@
     });
   }
 
+  // ---- 1. 原生 @ 選單頂層分類整合（優先使用 Antigravity 原生 dynamicContextCategories，不受閉包改版影響） ----
   let origTerminalCreate = null;
   let origMcpCreate = null;
   let categoryHookInstalled = false;
+  let registeredDyn = null;
+  let dynKeepAliveListener = null;
+
+  function buildDynamicMentionItems(rawTerm) {
+    return (async () => {
+      if (disposed || !settings.mentionMenuEnabled) return [];
+      try {
+        const { prefix, term } = stripCategoryPrefix(rawTerm.includes(':') ? rawTerm : `cu:${rawTerm}`);
+        const lower = term.toLowerCase();
+        const data = await hostCall('targets.listMaterialized', {
+          includeDesktopWindows: Boolean(settings.mentionShowDesktopWindows),
+        });
+        const items = [];
+        const connectOffer = chromeMentionConnectOffer(data?.chromeState);
+        if (connectOffer && chromeMentionKindVisible('chrome-connect', prefix)) {
+          const hay = `${connectOffer.label} ${connectOffer.description} chrome 連線 允許`.toLowerCase();
+          if (!lower || hay.includes(lower)) {
+            items.push({
+              value: '__cu_connect_chrome__',
+              label: connectOffer.label,
+              description: connectOffer.description,
+              iconUri: 'chrome_product',
+              disabled: !connectOffer.actionable,
+              onAction: connectOffer.actionable ? () => { void connectChromeFromMention(); } : undefined,
+            });
+          }
+        }
+
+        for (const tab of data?.tabs || []) {
+          if (!tab?.uri || !chromeMentionKindVisible('chrome-tab', prefix)) continue;
+          const hay = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current 瀏覽中' : ''}`.toLowerCase();
+          if (lower && !hay.includes(lower)) continue;
+          items.push({
+            value: tab.id || tab.uri,
+            label: `${tab.viewing ? '● ' : ''}${tab.title || '未命名分頁'}`,
+            description: `${tab.viewing ? '目前瀏覽中 · ' : ''}${tab.domain || tab.url || ''}`,
+            iconUri: tab.faviconUrl || 'chrome_product',
+            uri: tab.uri,
+          });
+        }
+
+        if (settings.mentionShowDesktopWindows && chromeMentionKindVisible('window', prefix)) {
+          for (const win of data?.windows || []) {
+            if (!win?.uri) continue;
+            const label = win.title || '未命名視窗';
+            const hay = `${label} ${win.processName || ''} ${win.pid || ''}`.toLowerCase();
+            if (lower && !hay.includes(lower)) continue;
+            items.push({
+              value: win.id || win.uri,
+              label,
+              description: `${win.processName || 'App'} · PID ${win.pid}${win.minimized ? ' (已最小化)' : ''}`,
+              iconUri: win.iconUrl || 'computer',
+              uri: win.uri,
+            });
+          }
+        }
+
+        return items;
+      } catch {
+        return [];
+      }
+    })();
+  }
+
+  function findDynamicContextCategories() {
+    for (const anchor of [pageAnchor(), document.querySelector('#root')?.firstElementChild, document.body?.firstElementChild].filter(Boolean)) {
+      for (const val of getProviders(anchor)) {
+        const dyn = typeof val?.get === 'function' ? val.get('dynamicContextCategories') : null;
+        if (
+          dyn &&
+          typeof dyn.providers?.has === 'function' &&
+          typeof dyn.providers?.set === 'function' &&
+          typeof dyn.providers?.delete === 'function' &&
+          typeof dyn.listeners?.[Symbol.iterator] === 'function'
+        ) {
+          return dyn;
+        }
+      }
+    }
+    return null;
+  }
+
+  function notifyDynamicListeners(dyn, skipListener = null) {
+    for (const fn of [...(dyn?.listeners || [])]) {
+      if (fn === skipListener) continue;
+      try { fn(); } catch {}
+    }
+  }
+
+  function createDynamicCuProvider() {
+    return {
+      trigger: 'cu',
+      categoryLabel: 'Computer Use',
+      categoryIconUri: 'computer',
+      description: '瀏覽 Chrome 分頁與桌面視窗',
+      supportsMultiWord: true,
+      query: term => buildDynamicMentionItems(term),
+    };
+  }
+
+  function syncDynamicMentionCategory() {
+    const dyn = registeredDyn || findDynamicContextCategories();
+    if (!dyn) return false;
+    registeredDyn = dyn;
+
+    if (!dynKeepAliveListener && typeof dyn.subscribe === 'function') {
+      dynKeepAliveListener = () => {
+        if (disposed || !settings.mentionMenuEnabled) return;
+        if (!dyn.providers.has('cu')) {
+          dyn.providers.set('cu', createDynamicCuProvider());
+          notifyDynamicListeners(dyn, dynKeepAliveListener);
+        }
+      };
+      dyn.subscribe(dynKeepAliveListener);
+    }
+
+    const wantEnabled = !disposed && Boolean(settings.mentionMenuEnabled);
+    const currentlyRegistered = dyn.providers.has('cu');
+    if (wantEnabled && !currentlyRegistered) {
+      dyn.providers.set('cu', createDynamicCuProvider());
+      notifyDynamicListeners(dyn, dynKeepAliveListener);
+    } else if (!wantEnabled && currentlyRegistered) {
+      dyn.providers.delete('cu');
+      notifyDynamicListeners(dyn, dynKeepAliveListener);
+    }
+    return true;
+  }
 
   function stripCategoryPrefix(rawQuery) {
     const q = String(rawQuery || '');
@@ -320,6 +448,7 @@
   }
 
   function installNativeMentionCategory() {
+    if (syncDynamicMentionCategory()) return;
     if (categoryHookInstalled || !B.canRegisterMentionCategory || !R) return;
     const { categoryRegistry, CategoryBase, MentionItem, NativeIcon, createFileScope } = B;
 
@@ -462,7 +591,8 @@
   }
 
   function nudgeMentionCategoriesMemo() {
-    // 觸發 dynamicContextCategories 的訂閱回呼，使已掛載對話中的 Pod useMemo 立即重新計算 categories
+    if (syncDynamicMentionCategory()) return;
+    // 備援：觸發舊版訂閱回呼，使已掛載對話中的 Pod useMemo 重新計算 categories
     try {
       const anchor = pageAnchor();
       for (const val of getProviders(anchor)) {
@@ -477,6 +607,19 @@
   }
 
   function restoreNativeMentionCategory() {
+    if (registeredDyn) {
+      try {
+        if (registeredDyn.providers.has('cu')) {
+          registeredDyn.providers.delete('cu');
+          notifyDynamicListeners(registeredDyn, dynKeepAliveListener);
+        }
+        if (dynKeepAliveListener) {
+          registeredDyn.listeners?.delete?.(dynKeepAliveListener);
+        }
+      } catch {}
+      registeredDyn = null;
+      dynKeepAliveListener = null;
+    }
     if (!categoryHookInstalled || !B.categoryRegistry) return;
     try {
       if (origTerminalCreate) B.categoryRegistry.terminal.create = origTerminalCreate;

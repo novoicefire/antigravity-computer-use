@@ -269,7 +269,7 @@ test('sidebar leaves Powertools and its running group together without moving it
   const context = {
     document: {
       body: {},
-      getElementById: id => id === 'cu-native-v2-styles' ? {} : null,
+      getElementById: id => id === 'cu-native-v2-styles' ? { remove() {} } : null,
       querySelector: selector => selector === 'a[href="/customizations"]' ? plugins : null,
       querySelectorAll: () => [],
       createElement: () => newRow('computer-use'),
@@ -283,6 +283,7 @@ test('sidebar leaves Powertools and its running group together without moving it
     ReactDOM: { createRoot: () => ({ render: () => { renders++; } }) },
     createFileRoute() {},
     addEventListener() {},
+    removeEventListener() {},
     clearTimeout() {},
     requestAnimationFrame(callback) { runFrame = callback; return 1; },
   };
@@ -306,6 +307,56 @@ test('sidebar leaves Powertools and its running group together without moving it
   assert.equal(management.nextElementSibling, computerUse);
   assert.equal(moves, 1);
   assert.equal(renders, 1);
+});
+
+test('injected bundle registers Computer Use via dynamicContextCategories without IIFE globals', () => {
+  const dyn = {
+    providers: new Map(),
+    listeners: new Set(),
+    subscribe(fn) {
+      this.listeners.add(fn);
+      return () => this.listeners.delete(fn);
+    },
+  };
+  let listenerCalls = 0;
+  dyn.subscribe(() => { listenerCalls++; });
+  const registry = { get: key => (key === 'dynamicContextCategories' ? dyn : null) };
+  const anchorEl = {
+    __reactFiber$test: { tag: 10, memoizedProps: { value: registry }, return: null },
+  };
+  const context = {
+    document: {
+      body: {},
+      getElementById: id => id === 'cu-native-v2-styles' ? { remove() {} } : null,
+      querySelector: selector => selector === '[data-testid="agent-input-box"]' ? anchorEl : null,
+      querySelectorAll: () => [],
+      createElement: () => ({ setAttribute() {}, remove() {} }),
+    },
+    MutationObserver: class { observe() {} disconnect() {} },
+    location: { pathname: '/' },
+    React: { createElement() {} },
+    ReactDOM: { createRoot: () => ({ render() {}, unmount() {} }) },
+    addEventListener() {},
+    removeEventListener() {},
+    clearTimeout() {},
+    requestAnimationFrame() { return 1; },
+  };
+  context.window = context;
+  context.top = context;
+
+  runInNewContext(buildInjectedBundle({ declaredNames: [], settings: DEFAULT_SETTINGS }), context);
+  assert.equal(dyn.providers.has('cu'), true);
+  assert.equal(dyn.providers.get('cu').categoryLabel, 'Computer Use');
+  assert.ok(listenerCalls >= 1);
+
+  // 模擬外部重置 dyn.providers 後，keepAliveListener 應自動補回 'cu'
+  dyn.providers = new Map();
+  for (const fn of [...dyn.listeners]) fn();
+  assert.equal(dyn.providers.has('cu'), true);
+
+  // 卸載時應乾淨移除 'cu'
+  context.__computerUseNative.dispose();
+  assert.equal(dyn.providers.has('cu'), false);
 });
 
 test('sidecar discovers a debug port published after its first startup check', { timeout: 3000 }, async t => {
@@ -668,6 +719,69 @@ test('remote debugging approval ignores screen position, unknown labels, and a m
   assert.deepEqual(clicked.sort(), [3, 4]);
 });
 
+test('remote debugging approval pins embedded Chrome windows before inspection and settles cursor on click', async () => {
+  const embeddedEvents = [];
+  let resolveEmbedded;
+  const embeddedDone = new Promise(resolve => { resolveEmbedded = resolve; });
+  const embeddedResult = await runRemoteDebuggingApproval({
+    done: embeddedDone,
+    sleep: async () => {},
+    pinCursor: {
+      ready() { embeddedEvents.push('ready'); return Promise.resolve(); },
+      watch(hwnd) { embeddedEvents.push(`watch:${hwnd}`); },
+      settle() { embeddedEvents.push('settle'); },
+      stop() { embeddedEvents.push('stop'); },
+    },
+    callTool: async (tool, args) => {
+      embeddedEvents.push(`${tool}:${args.window_id ?? ''}`);
+      if (tool === 'list_windows') {
+        return {
+          windows: [
+            { app_name: 'chrome.exe', title: 'Example - Google Chrome', pid: 5, window_id: 777, minimized: false, is_on_screen: true },
+          ],
+        };
+      }
+      if (tool === 'get_window_state') {
+        return {
+          window_title: 'Example - Google Chrome',
+          elements: [
+            { label: '允許遠端偵錯嗎？', role: 'Text', element_token: 's1:1', in_web_content: false },
+            { label: '允許', role: 'Button', element_token: 's1:2', enabled: true, in_web_content: false },
+          ],
+        };
+      }
+      if (tool === 'click') {
+        resolveEmbedded();
+        return { ok: true };
+      }
+      return { ok: true };
+    },
+  });
+  assert.equal(embeddedResult.clicks, 1);
+  assert.ok(embeddedEvents.indexOf('watch:777') >= 0);
+  assert.ok(embeddedEvents.indexOf('watch:777') < embeddedEvents.indexOf('get_window_state:777'));
+  assert.equal(embeddedEvents.at(-1), 'settle');
+  assert.equal(embeddedEvents.includes('stop'), false);
+
+  const ac = new AbortController();
+  const abortEvents = [];
+  await runRemoteDebuggingApproval({
+    signal: ac.signal,
+    sleep: async () => {},
+    pinCursor: {
+      watch(hwnd) { abortEvents.push(`watch:${hwnd}`); },
+      settle() { abortEvents.push('settle'); },
+      stop() { abortEvents.push('stop'); },
+    },
+    callTool: async () => {
+      ac.abort();
+      return { windows: [] };
+    },
+  });
+  assert.equal(abortEvents.includes('stop'), true);
+  assert.equal(abortEvents.includes('settle'), false);
+});
+
 test('health check recognizes Chrome with and without HTTP tab discovery', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-chrome-doctor-'));
   let status = 404;
@@ -763,9 +877,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.2' });
-    assert.equal(res.version, '2.1.2');
-    assert.equal(res.zipName, 'computer-use-v2.1.2.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.3' });
+    assert.equal(res.version, '2.1.3');
+    assert.equal(res.zipName, 'computer-use-v2.1.3.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 

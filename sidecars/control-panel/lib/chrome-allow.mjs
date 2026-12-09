@@ -85,7 +85,8 @@ export function startAllowCursorPin({ spawnImpl = spawn, scriptPath = PIN_SCRIPT
         settled = true;
         resolveReady();
       };
-      const timer = setTimeout(finish, 800);
+      const timer = setTimeout(finish, 1500);
+      timer.unref?.();
       try {
         child = spawnImpl('py', ['-3', scriptPath], {
           windowsHide: true,
@@ -116,6 +117,20 @@ export function startAllowCursorPin({ spawnImpl = spawn, scriptPath = PIN_SCRIPT
     });
     return readyPromise;
   };
+  const finishPin = (command, killDelayMs) => {
+    stopped = true;
+    const proc = child;
+    child = null;
+    if (!proc) return;
+    try {
+      proc.stdin?.write(`${command}\n`);
+      proc.stdin?.end();
+    } catch {}
+    const killTimer = setTimeout(() => {
+      try { proc.kill(); } catch {}
+    }, killDelayMs);
+    killTimer.unref?.();
+  };
   return {
     ready() {
       return ensure();
@@ -126,18 +141,11 @@ export function startAllowCursorPin({ spawnImpl = spawn, scriptPath = PIN_SCRIPT
       ensure();
       try { child?.stdin?.write(`${id}\n`); } catch {}
     },
+    settle() {
+      finishPin('settle', 4600);
+    },
     stop() {
-      stopped = true;
-      const proc = child;
-      child = null;
-      if (!proc) return;
-      try {
-        proc.stdin?.write('stop\n');
-        proc.stdin?.end();
-      } catch {}
-      setTimeout(() => {
-        try { proc.kill(); } catch {}
-      }, 400);
+      finishPin('stop', 400);
     },
   };
 }
@@ -414,6 +422,8 @@ export async function runRemoteDebuggingApproval({
     const binary = findCuaDriverBinary({ env });
     return binary ? createCuaDriverCaller({ binary }) : null;
   })();
+  const driverInvoke = !callTool ? invoke : null;
+  let cursorConfigured = false;
   const native = clickNative !== undefined
     ? clickNative
     : (callTool || process.platform !== 'win32' ? null : createUiaAllowClicker());
@@ -468,6 +478,15 @@ export async function runRemoteDebuggingApproval({
         for (const win of windows) {
           if (signal?.aborted || finished || clicks >= 6) break;
           if (clickedWindows.has(win.window_id)) continue;
+          try { pin?.watch?.(win.window_id); } catch {}
+          if (driverInvoke && !cursorConfigured) {
+            cursorConfigured = true;
+            void driverInvoke('set_agent_cursor_motion', {
+              session: SESSION,
+              dwell_after_click_ms: 80,
+              idle_hide_ms: 350,
+            }).catch(() => {});
+          }
           const state = await invoke('get_window_state', {
             pid: win.pid,
             window_id: win.window_id,
@@ -483,15 +502,19 @@ export async function runRemoteDebuggingApproval({
             observations: state?.observations,
           });
           if (!button) continue;
-          if (isRemoteDebuggingTitle(state?.window_title || win.title)) {
-            try { pin?.watch?.(win.window_id); } catch {}
-          }
+          try { pin?.watch?.(win.window_id); } catch {}
           await invoke('click', {
             pid: win.pid,
             element_token: button.elementToken,
             delivery_mode: 'background',
             session: SESSION,
           });
+          if (driverInvoke) {
+            void driverInvoke('set_agent_cursor_enabled', {
+              session: SESSION,
+              enabled: false,
+            }).catch(() => {});
+          }
           clickedWindows.add(win.window_id);
           clicks += 1;
           clickedThisPass = true;
@@ -512,7 +535,19 @@ export async function runRemoteDebuggingApproval({
     }
   }
   } finally {
-    try { pin?.stop?.(); } catch {}
+    if (driverInvoke && clicks > 0) {
+      void driverInvoke('set_agent_cursor_enabled', {
+        session: SESSION,
+        enabled: false,
+      }).catch(() => {});
+    }
+    try {
+      if (clicks > 0 && typeof pin?.settle === 'function') {
+        pin.settle();
+      } else {
+        pin?.stop?.();
+      }
+    } catch {}
   }
   return { clicks };
 }

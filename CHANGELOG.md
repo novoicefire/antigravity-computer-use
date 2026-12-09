@@ -3,6 +3,30 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.1.3] - 2026-12-09
+
+### 修正
+
+- 修正於 Antigravity v2.39.0 環境下，輸入 `@` 時 Browse 清單未顯示 `Computer Use` 分類的問題。
+  - `native-bindings.js` 新增掃描 `__agyScopeOriginals` 與 `__agyScopeExports`，相容新版打包模組探索。
+  - `native-injector.js` 改以 React Context `dynamicContextCategories`（搭配保活監聽與舊版回退）將 `Computer Use` 註冊回 `@` Browse 選單。
+- 徹底修復背景自動點擊 Chrome「允許遠端偵錯嗎？」時，`cua-driver` 虛擬游標浮到最頂層（覆蓋 Antigravity 或其他前景程式）的現象。
+  - 檢視與點擊所有候選 Chrome 視窗前均無條件啟動 Z-Order 鎖定（包含內嵌於一般 Chrome 分頁標題下的提示視窗）。
+  - `pin_allow_cursor.py` 新增目標與前一視窗置頂狀態一致性防護（避免緊鄰 `WS_EX_TOPMOST` 時被 Win32 拉回最頂層），並於前景落在置頂視窗（如工作列）時改取首個非置頂視窗層級比對。
+  - 排除最小化與離屏 Chrome 回退視窗（如 `(-31989, -32000)`），並透過 `agy-chrome-allow` 標題識別專屬游標，避免被納入 `preexisting` 而跳過隱藏或降層。
+  - 將 `agy-chrome-allow` 的 `idle_hide_ms` 由預設 `15000 ms` 縮短為 `350 ms`、補上 4 秒非阻塞 `settle` 收尾緩衝，並在點擊結束後自動呼叫 `set_agent_cursor_enabled(..., enabled: false)` 立即停用該工作階段的游標顯示。
+
+### Fixed
+
+- Fixed `Computer Use` not appearing in the `@` Browse menu on Antigravity v2.39.0.
+  - Updated `native-bindings.js` to also scan `__agyScopeOriginals` and `__agyScopeExports` for bundled UI module discovery.
+  - Updated `native-injector.js` to register `Computer Use` via React Context `dynamicContextCategories` (with keep-alive re-sync and legacy fallback).
+- Fixed the `cua-driver` virtual cursor (`agy-chrome-allow`) leaking onto the topmost layer over foreground windows while auto-clicking Chrome's *"Allow remote debugging?"* button.
+  - Unconditionally watch every candidate Chrome window HWND before `get_window_state` and `click` (including dialogs embedded in normal tabbed Chrome windows).
+  - Added a `target_topmost == prev_topmost` check before `SetWindowPos` insert-after in `pin_allow_cursor.py`, skipped `WS_EX_TOPMOST` foreground windows when computing the non-topmost floor, and filtered out minimized/offscreen Chrome fallback windows (e.g. `(-31989, -32000)`).
+  - Identified `agy-chrome-allow` overlays by window title so stale overlays from earlier runs are never shielded by `preexisting` and remain pinned or hidden even after the modal closes.
+  - Lowered `agy-chrome-allow` `idle_hide_ms` from `15000 ms` to `350 ms`, added a non-blocking `settle` window (`4.0 s`), and disabled `set_agent_cursor_enabled` right after Allow clicks complete.
+
 ## [2.1.2] - 2026-12-09
 
 ### 新增

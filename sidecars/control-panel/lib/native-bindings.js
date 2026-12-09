@@ -5,6 +5,17 @@ function resolveComputerUseBindings(declaredNames = []) {
   const seen = new Set();
   const entries = [];
 
+  for (const bag of [globalThis.__agyScopeOriginals, globalThis.__agyScopeExports]) {
+    if (bag && typeof bag === 'object') {
+      for (const name of Object.keys(bag)) {
+        if (!seen.has(name)) {
+          seen.add(name);
+          entries.push({ name, value: bag[name] });
+        }
+      }
+    }
+  }
+
   for (const [name, desc] of Object.entries(Object.getOwnPropertyDescriptors(globalThis))) {
     if ('value' in desc && !seen.has(name)) {
       seen.add(name);
