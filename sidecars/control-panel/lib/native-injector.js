@@ -713,6 +713,11 @@
         border: 1px solid var(--border);
         border-radius: var(--nux-radius-pill, 9999px);
         padding: 2px 9px;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+        transition: background-color 140ms var(--cu-ease), color 140ms var(--cu-ease);
       }
       .cu-lang-pill {
         min-height: 24px;
@@ -1078,6 +1083,7 @@
         min-height: 32px;
         padding: 5px 14px;
         border-radius: var(--nux-radius-pill, 9999px);
+        text-decoration: none;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
@@ -1262,6 +1268,7 @@
       }
       @media (hover: hover) {
         .cu-page-tab:hover { color: var(--foreground); }
+        .cu-page-ver:hover { color: var(--foreground); }
         .cu-status-pill:hover { background: var(--sidebar-muted, rgba(128,128,128,0.12)); }
         .cu-page-btn:not(:disabled):hover { filter: brightness(1.08); }
         .cu-page-btn.cu-ghost:not(:disabled):hover { background: var(--cu-pill-sec); filter: none; }

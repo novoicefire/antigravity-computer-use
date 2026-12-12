@@ -3,6 +3,20 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.3.1] - 2026-12-13
+
+### 新增與改進
+
+- **面板內建專案與支援連結（中英雙語）**：
+  - 於左側 `/computer-use` 與右側 Sidecar `panel.html` 的「系統與更新（System & Updates）」分頁最下方新增精簡「關於與支援（About & Links）」卡片，提供一鍵前往 **GitHub 專案**、**版本紀錄（Releases）** 與 **回報問題（Issues）** 的安全外部連結（`target="_blank" rel="noopener noreferrer"`）。
+  - 將頂部標題列的版本膠囊 `v2.3.1` 設為可直接點擊開啟 GitHub Releases 發行紀錄頁。
+
+### Added & Improved
+
+- **In-Panel Project & Support Links (Bilingual)**:
+  - Added a compact **About & Links** card at the bottom of **System & Updates** in both the left `/computer-use` page and right Sidecar `panel.html`, linking safely (`target="_blank" rel="noopener noreferrer"`) to the **GitHub** repository, **Releases**, and **Report Issue** tracker.
+  - Turned the header version badge (`v2.3.1`) into a direct link to the GitHub Releases page.
+
 ## [2.3.0] - 2026-12-12
 
 ### 新增與改進

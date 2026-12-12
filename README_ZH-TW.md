@@ -158,7 +158,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.3.0)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.3.1)
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # 高 DPI 圓角霓虹外框、60 FPS 防漏守衛、設定熱載入與 ID 自癒代理
@@ -193,6 +193,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.3.1**：於雙側面板「系統與更新」底部新增中英雙語「關於與支援」卡片（GitHub 專案／版本紀錄／回報問題），並讓頂部版本膠囊可直接點擊開啟 Releases 頁面。
 - **v2.3.0**：新增完整中英雙語介面（`自動 / 繁體中文 / English`，預設 `auto` 自動偵測使非中文環境一打開即為英文，Header 附 `EN / 繁中` 一鍵切換膠囊且雙側面板、`@cu:` 選單與健檢／更新進度即時同步）、英文版升格為主說明書 [README.md](./README.md)（繁中為 [README_ZH-TW.md](./README_ZH-TW.md)）、`plugin.json` 與目標檔英文預設化，並新增 `cua-driver` 上游版本比對以隱藏無新版時的多餘升級按鈕。
 - **v2.2.0**：左右面板全面重構為 Antigravity 2.40 原生膠囊與卡片設計系統（右側預設「即時目標」、左側預設「外觀與行為」），新增 Windows 11 預覽舞台、桌面視窗「閃一下」定位、非同步更新檢查與階段進度條、設定復原（Undo）及完整鍵盤無障礙支援；並修復視窗四角光暈實心方塊問題（`_corner_d_from_outer` SDF）。
 - **v2.1.4**：相容 Antigravity v2.40.0 本機 `http://127.0.0.1:<port>` 介面（`isLoopbackHubUrl` / `readLocalMainBundle`），補上 `attachTarget` 宿主頁面檢查以免誤注入本機開發伺服器，並於無可用視窗時回報明確 `lastError`。

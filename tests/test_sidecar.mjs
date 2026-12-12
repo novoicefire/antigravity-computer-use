@@ -865,6 +865,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
     assert.equal(htmlRes.status, 200);
     const html = await htmlRes.text();
     assert.match(html, /Computer Use/);
+    assert.match(html, /href="https:\/\/github\.com\/novoicefire\/antigravity-computer-use" target="_blank" rel="noopener noreferrer"/);
+    assert.match(html, /href="https:\/\/github\.com\/novoicefire\/antigravity-computer-use\/releases" target="_blank" rel="noopener noreferrer"/);
+    assert.match(html, /href="https:\/\/github\.com\/novoicefire\/antigravity-computer-use\/issues" target="_blank" rel="noopener noreferrer"/);
     const panelScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
     assert.ok(panelScript);
     assert.doesNotThrow(() => new Script(panelScript, { filename: 'panel.html' }));
@@ -916,9 +919,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.3.0' });
-    assert.equal(res.version, '2.3.0');
-    assert.equal(res.zipName, 'computer-use-v2.3.0.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.3.1' });
+    assert.equal(res.version, '2.3.1');
+    assert.equal(res.zipName, 'computer-use-v2.3.1.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 

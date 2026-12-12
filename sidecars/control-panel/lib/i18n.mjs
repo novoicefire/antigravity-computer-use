@@ -222,6 +222,15 @@ const CU_I18N = {
     'doctor.shortFixCopyUrl': '複製網址',
     'doctor.fixUpgradeDriver': '升級驅動',
 
+    'ver.releasesTitle': '前往 GitHub 查看版本更新紀錄',
+    'about.secTitle': '關於與支援',
+    'about.title': 'Antigravity Computer Use',
+    'about.desc': '開源專案頁面、版本發行紀錄與問題回報',
+    'about.shortDesc': '專案首頁、發行紀錄與問題回報',
+    'about.linkRepo': 'GitHub 專案',
+    'about.linkReleases': '版本紀錄',
+    'about.linkIssues': '回報問題',
+
     'toast.saved': '設定已即時套用',
     'toast.saveFailed': '儲存設定失敗',
     'toast.cursorAuto': '游標顏色已改為自動',
@@ -482,6 +491,15 @@ const CU_I18N = {
     'doctor.fixCopyUrl': 'Copy Debug URL',
     'doctor.shortFixCopyUrl': 'Copy URL',
     'doctor.fixUpgradeDriver': 'Upgrade Driver',
+
+    'ver.releasesTitle': 'View release notes on GitHub',
+    'about.secTitle': 'About & Links',
+    'about.title': 'Antigravity Computer Use',
+    'about.desc': 'Open-source repository, release notes, and issue tracker',
+    'about.shortDesc': 'Repository, releases, and issue tracker',
+    'about.linkRepo': 'GitHub',
+    'about.linkReleases': 'Releases',
+    'about.linkIssues': 'Report Issue',
 
     'toast.saved': 'Settings applied',
     'toast.saveFailed': 'Failed to save settings',

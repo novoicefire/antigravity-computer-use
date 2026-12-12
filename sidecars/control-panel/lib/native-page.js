@@ -4,6 +4,9 @@
 function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCall, getInitialSettings, subscribeSettings, onAttachTarget }) {
   if (!R) return null;
   const h = R.createElement;
+  const REPO_URL = 'https://github.com/novoicefire/antigravity-computer-use';
+  const RELEASES_URL = `${REPO_URL}/releases`;
+  const ISSUES_URL = `${REPO_URL}/issues`;
 
   function resolveAccentHex() {
     try {
@@ -98,7 +101,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
   }
 
   return function ComputerUseManagementPage() {
-    const initialVer = String(globalThis.__computerUseConfig?.version || '2.3.0');
+    const initialVer = String(globalThis.__computerUseConfig?.version || '2.3.1');
     const [tab, setTab] = R.useState('settings');
     const [version, setVersion] = R.useState(initialVer);
     const [cdpConnected, setCdpConnected] = R.useState(false);
@@ -444,7 +447,18 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
             { className: 'cu-page-title-group' },
             renderIcon ? renderIcon('monitor', 20) : null,
             h('h1', { className: 'cu-page-h1' }, t('app.title')),
-            h('span', { className: 'cu-page-ver' }, `v${version}`),
+            h(
+              'a',
+              {
+                className: 'cu-page-ver',
+                href: RELEASES_URL,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                title: t('ver.releasesTitle'),
+                'aria-label': `v${version} — ${t('ver.releasesTitle')}`,
+              },
+              `v${version}`
+            ),
             h(
               'button',
               {
@@ -1187,6 +1201,28 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                       })
                     )
                   : h(SettingRow, { title: t('doctor.loadingTitle'), desc: t('doctor.loadingDesc') })
+              )
+            ),
+
+            // 關於與支援（專案連結）
+            h(
+              'section',
+              null,
+              h('div', { className: 'cu-page-sec-head' }, h('h2', { className: 'cu-page-sec-title' }, t('about.secTitle'))),
+              h(
+                'div',
+                { className: 'cu-page-card' },
+                h(SettingRow, {
+                  title: t('about.title'),
+                  desc: t('about.desc'),
+                  right: h(
+                    'div',
+                    { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+                    h('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer', className: 'cu-page-btn cu-sm cu-ghost' }, t('about.linkRepo')),
+                    h('a', { href: RELEASES_URL, target: '_blank', rel: 'noopener noreferrer', className: 'cu-page-btn cu-sm cu-ghost' }, t('about.linkReleases')),
+                    h('a', { href: ISSUES_URL, target: '_blank', rel: 'noopener noreferrer', className: 'cu-page-btn cu-sm cu-ghost' }, t('about.linkIssues'))
+                  ),
+                })
               )
             )
           )
