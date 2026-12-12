@@ -1,4 +1,4 @@
-<!-- Computer Use 統一 Sidecar 設定與控制台面板（Geist 極簡黑白灰深淺自適應介面）：整合設定熱載入、環境健檢與即時分頁／視窗目標管理 -->
+<!-- Computer Use 統一 Sidecar 設定與控制台面板（Antigravity 原生膠囊與卡片語彙）：預設開啟即時目標台，整合光暈預覽、視窗定位與非同步更新進度 -->
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -10,16 +10,30 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
       color-scheme: light dark;
-      --bg: var(--background, #fafafa);
-      --fg: var(--foreground, #333);
-      --cu-muted: color-mix(in srgb, var(--fg) 72%, var(--bg));
-      --cu-card: var(--card, rgba(128, 128, 128, 0.06));
-      --cu-border: var(--border, rgba(128, 128, 128, 0.2));
-      --hover: rgba(128, 128, 128, 0.11);
-      --accent: var(--primary, #4CCCE0);
-      --pass: #10b981;
-      --warn: #f59e0b;
-      --fail: #ef4444;
+      --bg: var(--background, #070708);
+      --fg: var(--foreground, #ffffff);
+      --cu-muted: var(--muted-foreground, color-mix(in srgb, var(--fg) 62%, var(--bg)));
+      --cu-card: var(--card, color-mix(in srgb, var(--fg) 4.5%, var(--bg)));
+      --cu-card-bd: var(--card-border, color-mix(in srgb, var(--fg) 10%, transparent));
+      --cu-border: var(--border, color-mix(in srgb, var(--fg) 8%, transparent));
+      --cu-sec: var(--secondary, color-mix(in srgb, var(--fg) 8%, transparent));
+      --accent: var(--primary, #2F71E3);
+      --accent-fg: var(--primary-foreground, #ffffff);
+      --cu-focus: var(--nux-focus-ring, color-mix(in srgb, var(--accent) 55%, transparent));
+      --cu-ease: var(--ease-cubic-out, cubic-bezier(0.23, 1, 0.32, 1));
+      --pass: var(--success, #10b981);
+      --warn: var(--warning, #f59e0b);
+      --fail: var(--error, #ef4444);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: var(--background, #fafafa);
+        --fg: var(--foreground, #171717);
+        --cu-card: var(--card, #ffffff);
+        --cu-card-bd: var(--card-border, rgba(0, 0, 0, 0.09));
+        --cu-border: var(--border, rgba(0, 0, 0, 0.07));
+        --cu-sec: var(--secondary, rgba(0, 0, 0, 0.055));
+      }
     }
     html, body {
       height: 100%;
@@ -35,13 +49,18 @@
       display: flex;
       flex-direction: column;
     }
-    /* Header & Segmented Tabs */
+    :is(button, input, summary, a):focus-visible {
+      outline: 2px solid var(--cu-focus);
+      outline-offset: 2px;
+    }
+
+    /* Header & Pill Tabs */
     .header {
       padding: 12px 14px 10px;
       border-bottom: 1px solid var(--cu-border);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
       flex-shrink: 0;
     }
     .brand-row {
@@ -53,78 +72,115 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       font-weight: 600;
       font-size: 13.5px;
-      letter-spacing: -0.01em;
-    }
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--warn);
-      flex-shrink: 0;
-    }
-    .status-dot.connected {
-      background: var(--pass);
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+      letter-spacing: -0.015em;
+      min-width: 0;
     }
     .ver-pill {
       font-size: 11px;
       color: var(--cu-muted);
+      background: var(--cu-sec);
       border: 1px solid var(--cu-border);
-      border-radius: 999px;
-      padding: 1px 7px;
+      border-radius: 9999px;
+      padding: 2px 8px;
       font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
     }
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
+      gap: 3px;
       padding: 3px;
-      border-radius: 8px;
+      border-radius: 9999px;
       background: var(--cu-card);
-      border: 1px solid var(--cu-border);
+      border: 1px solid var(--cu-card-bd);
     }
     .tab-btn {
-      border: none;
+      border: 1px solid transparent;
       background: transparent;
       color: var(--cu-muted);
       font-size: 12px;
       font-weight: 500;
-      padding: 5px 8px;
-      border-radius: 6px;
+      min-height: 28px;
+      padding: 4px 6px;
+      border-radius: 9999px;
       cursor: pointer;
-      transition: background-color 120ms ease, color 120ms ease;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 140ms var(--cu-ease), color 140ms var(--cu-ease);
     }
-    .tab-btn:hover { color: var(--fg); }
     .tab-btn.active {
-      background: var(--bg);
+      background: var(--cu-sec);
       color: var(--fg);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--cu-border);
+      border-color: var(--cu-card-bd);
     }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 24px;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--cu-card-bd);
+      background: var(--cu-card);
+      color: var(--cu-muted);
+      font-size: 11px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .status-pill.highlight {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--cu-border));
+      background: color-mix(in srgb, var(--accent) 14%, var(--cu-card));
+      color: var(--fg);
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      background: var(--cu-muted);
+    }
+    .status-dot.pass { background: var(--pass); }
+    .status-dot.warn { background: var(--warn); }
+    .status-dot.fail { background: var(--fail); }
+    .status-dot.info { background: var(--accent); }
 
-    /* Main Scrollable Body */
+    /* Scrollable Main */
     .main {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 14px 20px;
+      overscroll-behavior: contain;
+      padding: 12px 14px 56px;
     }
-    .pane { display: none; flex-direction: column; gap: 12px; }
+    .pane { display: none; flex-direction: column; gap: 14px; }
     .pane.active { display: flex; }
 
-    /* Cards & Controls */
+    /* Cards & Rows */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 2px 6px;
+    }
     .section-title {
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
       color: var(--cu-muted);
-      margin-bottom: 6px;
+      letter-spacing: 0.02em;
     }
     .card {
-      border: 1px solid var(--cu-border);
-      border-radius: 10px;
+      border: 1px solid var(--cu-card-bd);
+      border-radius: 16px;
       background: var(--cu-card);
       overflow: hidden;
     }
@@ -132,93 +188,175 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 10px 12px;
+      gap: 10px;
+      padding: 11px 12px;
     }
-    .row + .row { border-top: 1px solid var(--cu-border); }
+    .row + .row, .row + .row-col, .row-col + .row, .row-col + .row-col {
+      border-top: 1px solid var(--cu-border);
+    }
     .row-col {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding: 10px 12px;
+      padding: 11px 12px;
     }
-    .row-col + .row, .row + .row-col, .row-col + .row-col { border-top: 1px solid var(--cu-border); }
     .label-box { min-width: 0; flex: 1; }
-    .label { font-size: 12.5px; font-weight: 500; }
-    .desc { font-size: 11.5px; color: var(--cu-muted); margin-top: 2px; }
+    .label { font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+    .desc { font-size: 11.5px; color: var(--cu-muted); margin-top: 2px; line-height: 1.4; }
+
+    /* Live Preview Stage */
+    .preview-stage {
+      border: 1px solid var(--cu-card-bd);
+      border-radius: 16px;
+      background: var(--cu-card);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .preview-window {
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1.5px solid var(--preview-glow, var(--accent));
+      box-shadow: var(--preview-shadow, 0 0 0 1px rgba(47,113,227,0.22), 0 0 14px rgba(47,113,227,0.18));
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .preview-window.glow-off {
+      border-color: var(--cu-border);
+      box-shadow: none;
+    }
+    .preview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .preview-win-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 10.5px;
+      line-height: 1;
+      color: var(--cu-muted);
+      opacity: 0.72;
+      user-select: none;
+    }
+    .preview-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--cu-muted);
+    }
+    .preview-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--cu-sec);
+      border: 1px solid var(--cu-border);
+    }
+    .preview-cursor-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255,255,255,0.45);
+      flex-shrink: 0;
+    }
 
     /* Switch */
     .switch {
       position: relative;
-      width: 34px;
-      height: 19px;
+      width: 36px;
+      height: 20px;
       flex-shrink: 0;
+      display: inline-block;
     }
-    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch input {
+      position: absolute;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: pointer;
+    }
     .slider {
       position: absolute;
       inset: 0;
-      border-radius: 999px;
-      background: rgba(128, 128, 128, 0.3);
-      cursor: pointer;
-      transition: background-color 140ms ease;
+      border-radius: 9999px;
+      border: 1px solid transparent;
+      background: color-mix(in srgb, var(--fg) 18%, var(--bg));
+      pointer-events: none;
+      transition: background-color 150ms var(--cu-ease);
     }
     .slider::before {
       content: "";
       position: absolute;
-      width: 15px;
-      height: 15px;
+      width: 14px;
+      height: 14px;
       left: 2px;
       top: 2px;
-      border-radius: 50%;
+      border-radius: 9999px;
       background: #ffffff;
-      transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+      transition: transform 150ms var(--cu-ease);
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     }
     .switch input:checked + .slider { background: var(--accent); }
-    .switch input:checked + .slider::before { transform: translateX(15px); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+    .switch input:focus-visible + .slider {
+      outline: 2px solid var(--cu-focus);
+      outline-offset: 2px;
+    }
 
-    /* Color Swatches & Inputs */
+    /* Circular Swatches & Pill Inputs */
     .swatches {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 6px;
     }
-    .swatch {
-      height: 24px;
-      min-width: 24px;
-      padding: 0 7px;
-      border-radius: 6px;
+    .swatch-auto {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 9999px;
       border: 1px solid var(--cu-border);
-      background: transparent;
+      background: var(--cu-sec);
       color: var(--fg);
-      font-size: 11px;
+      font-size: 11.5px;
+      font-weight: 500;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
     }
-    .swatch.selected {
-      box-shadow: 0 0 0 2px var(--accent);
+    .swatch-dot-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 9999px;
+      border: 1px solid rgba(255,255,255,0.2);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .swatch-auto.selected,
+    .swatch-dot-btn.selected {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
       border-color: transparent;
     }
-    .swatch-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      display: inline-block;
-    }
     input[type="color"] {
-      width: 26px;
+      width: 24px;
       height: 24px;
       border: 1px solid var(--cu-border);
-      border-radius: 6px;
+      border-radius: 9999px;
       background: transparent;
-      padding: 1px;
+      padding: 0;
+      overflow: hidden;
       cursor: pointer;
     }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+    input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9999px; }
     input[type="range"] {
       width: 100%;
       accent-color: var(--accent);
@@ -227,326 +365,562 @@
     input[type="number"], input[type="text"] {
       background: var(--bg);
       color: var(--fg);
-      border: 1px solid var(--cu-border);
-      border-radius: 6px;
-      padding: 5px 8px;
-      font-size: 12px;
-      outline: none;
-    }
-    input[type="number"]:focus, input[type="text"]:focus {
-      border-color: var(--fg);
+      border: 1px solid var(--cu-card-bd);
+      border-radius: 9999px;
+      min-height: 32px;
+      padding: 5px 12px;
+      font-size: 12.5px;
     }
 
-    /* Buttons */
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    /* Pill Buttons */
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .btn {
-      border: 1px solid var(--cu-border);
-      background: var(--bg);
+      border: 1px solid var(--cu-card-bd);
+      background: var(--cu-sec);
       color: var(--fg);
       font-size: 12px;
       font-weight: 500;
-      padding: 6px 10px;
-      border-radius: 7px;
+      min-height: 30px;
+      padding: 4px 12px;
+      border-radius: 9999px;
       cursor: pointer;
-      transition: background-color 110ms ease, opacity 110ms ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 140ms var(--cu-ease), opacity 140ms var(--cu-ease), transform 150ms ease-out;
     }
-    .btn:hover { background: var(--hover); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary {
       background: var(--accent);
-      color: var(--primary-foreground, #fff);
+      color: var(--accent-fg);
       border-color: transparent;
     }
-    .btn-primary:hover { opacity: 0.9; background: var(--accent); }
-
-    /* Doctor Check Rows */
-    .badge {
-      font-size: 10.5px;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      flex-shrink: 0;
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--cu-border);
     }
-    .badge.pass { color: color-mix(in srgb, var(--fg) 72%, var(--pass)); background: rgba(16, 185, 129, 0.14); }
-    .badge.warn { color: color-mix(in srgb, var(--fg) 72%, var(--warn)); background: rgba(245, 158, 11, 0.15); }
-    .badge.fail { color: color-mix(in srgb, var(--fg) 72%, var(--fail)); background: rgba(239, 68, 68, 0.15); }
-    .log-box {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
-      background: var(--bg);
-      border: 1px solid var(--cu-border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      white-space: pre-wrap;
-      word-break: break-all;
-      max-height: 150px;
-      overflow-y: auto;
-      color: var(--cu-muted);
+    .btn-sm {
+      min-height: 26px;
+      padding: 2px 10px;
+      font-size: 11.5px;
     }
 
-    /* Live Targets */
+    /* Targets Search, Filter & Accessible Rows */
     .search-bar {
       display: flex;
       gap: 6px;
       align-items: center;
     }
-    .search-bar input { flex: 1; }
-    .target-row {
+    .search-box {
+      position: relative;
+      flex: 1;
+      min-width: 0;
       display: flex;
       align-items: center;
-      gap: 9px;
-      padding: 8px 10px;
-      cursor: pointer;
-      transition: background-color 90ms ease;
     }
-    .target-row + .target-row { border-top: 1px solid var(--cu-border); }
-    .target-row:hover { background: var(--hover); }
+    .search-box input {
+      width: 100%;
+      padding-right: 30px;
+    }
+    .search-clear {
+      position: absolute;
+      right: 5px;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      border: 1px solid transparent;
+      background: var(--cu-sec);
+      color: var(--cu-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+    .filter-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      min-height: 26px;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--cu-border);
+      background: transparent;
+      color: var(--cu-muted);
+      font-size: 11.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .filter-pill[aria-pressed="true"] {
+      background: var(--cu-sec);
+      color: var(--fg);
+      border-color: var(--cu-card-bd);
+    }
+    .target-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px 3px 4px;
+    }
+    .target-item + .target-item { border-top: 1px solid var(--cu-border); }
+    .target-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
     .t-icon {
-      width: 20px;
-      height: 20px;
-      border-radius: 5px;
-      background: var(--hover);
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: var(--cu-sec);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
       overflow: hidden;
+      font-size: 12px;
     }
     .t-icon img { width: 14px; height: 14px; object-fit: contain; }
     .t-meta { min-width: 0; flex: 1; }
     .t-title { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .t-sub { font-size: 11px; color: var(--cu-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .target-locate {
+      flex-shrink: 0;
+      min-height: 24px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--cu-border);
+      background: var(--cu-sec);
+      color: var(--cu-muted);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
     .pill-viewing {
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 600;
-      color: color-mix(in srgb, var(--fg) 72%, var(--pass));
-      background: rgba(16, 185, 129, 0.14);
-      border-radius: 999px;
-      padding: 1px 6px;
+      color: var(--pass);
+      background: color-mix(in srgb, var(--pass) 15%, transparent);
+      border-radius: 9999px;
+      padding: 1px 7px;
       flex-shrink: 0;
     }
 
-    /* Footer Toast */
-    .toast {
+    /* Progress, Collapsible Details & Logs */
+    .details-card {
+      border: 1px solid var(--cu-card-bd);
+      border-radius: 16px;
+      background: var(--cu-card);
+      overflow: hidden;
+    }
+    .details-card > summary {
+      list-style: none;
+      padding: 11px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .details-card > summary::-webkit-details-marker { display: none; }
+    .details-card[open] > summary { border-bottom: 1px solid var(--cu-border); }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+    .badge.pass { color: var(--pass); background: color-mix(in srgb, var(--pass) 15%, transparent); }
+    .badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+    .badge.fail { color: var(--fail); background: color-mix(in srgb, var(--fail) 16%, transparent); }
+    .progress-track {
+      height: 6px;
+      width: 100%;
+      border-radius: 9999px;
+      background: var(--cu-sec);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 9999px;
+      background: var(--accent);
+      transition: width 220ms var(--cu-ease);
+    }
+    .progress-fill.indeterminate { width: 40%; }
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11.5px;
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--cu-muted);
+    }
+    .step-item.active { color: var(--fg); font-weight: 500; }
+    .step-item.done { color: var(--pass); }
+    .step-item.error { color: var(--fail); }
+    .log-box {
+      margin-top: 6px;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+      font-size: 11px;
+      line-height: 1.45;
+      background: var(--bg);
+      border: 1px solid var(--cu-border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 150px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      color: var(--cu-muted);
+    }
+
+    /* Persistent Toast Container */
+    .toast-wrap {
       position: fixed;
-      left: 14px;
-      right: 14px;
+      left: 12px;
+      right: 12px;
       bottom: 12px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 999;
+    }
+    .toast {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
       padding: 8px 12px;
-      border-radius: 8px;
-      background: var(--fg);
-      color: var(--bg);
+      border-radius: 9999px;
+      background: var(--cu-card);
+      color: var(--fg);
+      border: 1px solid var(--cu-card-bd);
       font-size: 12px;
       font-weight: 500;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(6px);
-      transition: opacity 150ms ease, transform 150ms ease;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     }
-    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast-undo {
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 9999px;
+      padding: 2px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (hover: hover) {
+      .tab-btn:hover { color: var(--fg); }
+      .status-pill:hover { background: var(--cu-sec); }
+      .btn:not(:disabled):hover { filter: brightness(1.08); }
+      .btn-ghost:not(:disabled):hover { background: var(--cu-sec); filter: none; }
+      .target-main:hover { background: var(--cu-sec); }
+      .target-locate:hover { color: var(--fg); border-color: var(--accent); }
+      .filter-pill:hover { color: var(--fg); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .btn:not(:disabled):active,
+      .status-pill:active,
+      .tab-btn:active { transform: scale(0.96); }
+      @keyframes slide-indeterminate {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(260%); }
+      }
+      .progress-fill.indeterminate {
+        animation: slide-indeterminate 1.2s ease-in-out infinite;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="header">
     <div class="brand-row">
       <div class="brand">
-        <span id="cdp-dot" class="status-dot" title="Antigravity CDP 連線狀態"></span>
         <span>Computer Use</span>
       </div>
-      <span id="ver-pill" class="ver-pill">v2.0.1</span>
+      <span id="ver-pill" class="ver-pill">v2.2.0</span>
     </div>
-    <div class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="settings" type="button">設定</button>
-      <button class="tab-btn" data-tab="doctor" type="button">環境健檢</button>
-      <button class="tab-btn" data-tab="targets" type="button">即時目標</button>
+    <div class="tabs" role="tablist" aria-label="Computer Use 功能分頁">
+      <button class="tab-btn active" role="tab" id="tab-targets" aria-selected="true" aria-controls="pane-targets" tabindex="0" data-tab="targets" type="button">即時目標</button>
+      <button class="tab-btn" role="tab" id="tab-settings" aria-selected="false" aria-controls="pane-settings" tabindex="-1" data-tab="settings" type="button">外觀</button>
+      <button class="tab-btn" role="tab" id="tab-doctor" aria-selected="false" aria-controls="pane-doctor" tabindex="-1" data-tab="doctor" type="button">系統</button>
+    </div>
+    <div class="status-strip">
+      <button id="pill-agy" class="status-pill" type="button"><span id="dot-agy" class="status-dot warn" aria-hidden="true"></span><span id="txt-agy">Antigravity · 檢查中</span></button>
+      <button id="pill-chrome" class="status-pill" type="button"><span id="dot-chrome" class="status-dot warn" aria-hidden="true"></span><span id="txt-chrome">Chrome · 檢查中</span></button>
+      <button id="pill-ver" class="status-pill" type="button"><span id="dot-ver" class="status-dot pass" aria-hidden="true"></span><span id="txt-ver">版本 · 檢查中</span></button>
     </div>
   </div>
 
   <div class="main">
-    <!-- 分頁 1：設定 -->
-    <div id="pane-settings" class="pane active">
+    <!-- 分頁 1：即時目標（右側面板預設） -->
+    <div id="pane-targets" class="pane active" role="tabpanel" aria-labelledby="tab-targets">
+      <div class="search-bar">
+        <div class="search-box">
+          <input id="target-search" type="text" aria-label="搜尋 Chrome 分頁或桌面視窗" placeholder="搜尋 Chrome 分頁或視窗…" />
+          <button id="btn-clear-search" class="search-clear" type="button" aria-label="清除搜尋" hidden>×</button>
+        </div>
+        <button id="btn-refresh-targets" class="btn" type="button">重整</button>
+      </div>
+      <div class="filter-row" role="group" aria-label="目標類型篩選">
+        <button class="filter-pill" type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button class="filter-pill" type="button" data-filter="tabs" aria-pressed="false">Chrome</button>
+        <button class="filter-pill" type="button" data-filter="wins" aria-pressed="false">視窗</button>
+      </div>
+
+      <div id="chrome-connection" class="card" hidden>
+        <div class="row-col">
+          <div>
+            <div id="chrome-connection-title" class="label">Chrome 連線</div>
+            <div id="chrome-connection-detail" class="desc"></div>
+          </div>
+          <div id="chrome-connect-progress" class="progress-track" hidden><div class="progress-fill indeterminate"></div></div>
+          <div class="btn-row">
+            <button id="btn-connect-chrome" class="btn btn-primary" type="button" hidden>連線 Chrome</button>
+            <button id="btn-copy-chrome-url" class="btn btn-primary" type="button" hidden>複製偵錯頁網址</button>
+            <button id="btn-recheck-chrome" class="btn" type="button">重新檢查</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="sec-tabs">
+        <div class="sec-head"><div class="section-title" id="tabs-heading">Chrome 分頁</div></div>
+        <div id="targets-tabs" class="card"><div class="row"><span class="desc">掃描中…</span></div></div>
+      </div>
+      <div id="sec-wins">
+        <div class="sec-head"><div class="section-title" id="wins-heading">Windows 桌面視窗</div></div>
+        <div id="targets-wins" class="card"><div class="row"><span class="desc">掃描中…</span></div></div>
+      </div>
+    </div>
+
+    <!-- 分頁 2：外觀與行為 -->
+    <div id="pane-settings" class="pane" role="tabpanel" aria-labelledby="tab-settings">
+      <div class="preview-stage">
+        <div class="row" style="padding:0">
+          <div class="label-box">
+            <div class="label">即時視覺預覽</div>
+            <div class="desc">呈現光暈外框與游標配色</div>
+          </div>
+          <button id="btn-glow-preview" class="btn btn-sm" type="button">閃一下</button>
+        </div>
+        <div id="preview-window" class="preview-window">
+          <div class="preview-bar">
+            <span class="desc" style="margin:0">目標視窗</span>
+            <div class="preview-win-controls" aria-hidden="true"><span>─</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="preview-tags">
+            <span class="preview-tag"><span id="preview-cursor-dot" class="preview-cursor-dot" aria-hidden="true"></span><span id="preview-cursor-txt">游標 自動</span></span>
+            <span id="preview-hold-txt" class="preview-tag">光暈 3.5 秒</span>
+            <span id="preview-cap-txt" class="preview-tag" hidden>截圖隱藏</span>
+          </div>
+        </div>
+      </div>
+
       <div>
-        <div class="section-title">螢光邊框與游標（改完立刻生效）</div>
+        <div class="sec-head"><div class="section-title">視覺與游標</div></div>
         <div class="card">
           <div class="row">
             <div class="label-box">
               <div class="label">顯示視窗圓角螢光外框</div>
-              <div class="desc">在目標視窗外緣顯示與游標相同顏色的光暈</div>
+              <div class="desc">背景操作目標時顯示識別邊框</div>
             </div>
-            <label class="switch"><input id="opt-glowEnabled" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-glowEnabled" type="checkbox" aria-label="顯示視窗圓角螢光外框" /><span class="slider"></span></label>
           </div>
           <div class="row-col">
             <div class="label-box">
               <div class="label">游標顏色</div>
-              <div class="desc">自動會跟著 Antigravity 的強調色。讀不到強調色時用青藍 #4CCCE0。</div>
+              <div class="desc">「自動」會跟隨 Antigravity 強調色</div>
             </div>
-            <div class="swatches" id="cursor-swatches">
-              <button class="swatch" data-color="auto" type="button">自動（跟 Antigravity 強調色）</button>
-              <button class="swatch" data-color="#4CCCE0" type="button"><span class="swatch-dot" style="background:#4CCCE0"></span>青藍</button>
-              <button class="swatch" data-color="#5EC0E8" type="button"><span class="swatch-dot" style="background:#5EC0E8"></span>天藍</button>
-              <button class="swatch" data-color="#34D399" type="button"><span class="swatch-dot" style="background:#34D399"></span>翠綠</button>
-              <button class="swatch" data-color="#A78BFA" type="button"><span class="swatch-dot" style="background:#A78BFA"></span>薰衣草</button>
-              <button class="swatch" data-color="#F59E0B" type="button"><span class="swatch-dot" style="background:#F59E0B"></span>琥珀</button>
-              <input id="opt-cursorColorPicker" type="color" value="#4CCCE0" title="自訂顏色" />
+            <div class="swatches" id="cursor-swatches" role="group" aria-label="游標顏色">
+              <button class="swatch-auto" data-color="auto" type="button">自動</button>
+              <button class="swatch-dot-btn" data-color="#4CCCE0" type="button" aria-label="游標顏色：青藍" title="青藍 (#4CCCE0)" style="background:#4CCCE0"></button>
+              <button class="swatch-dot-btn" data-color="#5EC0E8" type="button" aria-label="游標顏色：天藍" title="天藍 (#5EC0E8)" style="background:#5EC0E8"></button>
+              <button class="swatch-dot-btn" data-color="#34D399" type="button" aria-label="游標顏色：翠綠" title="翠綠 (#34D399)" style="background:#34D399"></button>
+              <button class="swatch-dot-btn" data-color="#A78BFA" type="button" aria-label="游標顏色：薰衣草" title="薰衣草 (#A78BFA)" style="background:#A78BFA"></button>
+              <button class="swatch-dot-btn" data-color="#F59E0B" type="button" aria-label="游標顏色：琥珀" title="琥珀 (#F59E0B)" style="background:#F59E0B"></button>
+              <input id="opt-cursorColorPicker" type="color" value="#4CCCE0" aria-label="自訂游標顏色" title="自訂顏色" />
             </div>
           </div>
           <div class="row-col">
             <div class="label-box">
               <div class="label">邊框顏色</div>
-              <div class="desc">自動會跟著游標顏色。另選顏色時，只改邊框。</div>
+              <div class="desc">「自動」會跟隨游標顏色</div>
             </div>
-            <div class="swatches" id="color-swatches">
-              <button class="swatch" data-color="auto" type="button">自動（跟著游標）</button>
-              <button class="swatch" data-color="#4CCCE0" type="button"><span class="swatch-dot" style="background:#4CCCE0"></span>青藍</button>
-              <button class="swatch" data-color="#5EC0E8" type="button"><span class="swatch-dot" style="background:#5EC0E8"></span>天藍</button>
-              <button class="swatch" data-color="#34D399" type="button"><span class="swatch-dot" style="background:#34D399"></span>翠綠</button>
-              <button class="swatch" data-color="#A78BFA" type="button"><span class="swatch-dot" style="background:#A78BFA"></span>薰衣草</button>
-              <button class="swatch" data-color="#F59E0B" type="button"><span class="swatch-dot" style="background:#F59E0B"></span>琥珀</button>
-              <input id="opt-glowColorPicker" type="color" value="#4CCCE0" title="自訂顏色" />
+            <div class="swatches" id="color-swatches" role="group" aria-label="邊框顏色">
+              <button class="swatch-auto" data-color="auto" type="button">自動</button>
+              <button class="swatch-dot-btn" data-color="#4CCCE0" type="button" aria-label="邊框顏色：青藍" title="青藍 (#4CCCE0)" style="background:#4CCCE0"></button>
+              <button class="swatch-dot-btn" data-color="#5EC0E8" type="button" aria-label="邊框顏色：天藍" title="天藍 (#5EC0E8)" style="background:#5EC0E8"></button>
+              <button class="swatch-dot-btn" data-color="#34D399" type="button" aria-label="邊框顏色：翠綠" title="翠綠 (#34D399)" style="background:#34D399"></button>
+              <button class="swatch-dot-btn" data-color="#A78BFA" type="button" aria-label="邊框顏色：薰衣草" title="薰衣草 (#A78BFA)" style="background:#A78BFA"></button>
+              <button class="swatch-dot-btn" data-color="#F59E0B" type="button" aria-label="邊框顏色：琥珀" title="琥珀 (#F59E0B)" style="background:#F59E0B"></button>
+              <input id="opt-glowColorPicker" type="color" value="#4CCCE0" aria-label="自訂邊框顏色" title="自訂顏色" />
             </div>
           </div>
           <div class="row-col">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="label">光暈停留秒數</span>
-              <span id="val-glowHoldSec" style="font-variant-numeric:tabular-nums;color:var(--cu-muted)">3.5 秒</span>
+              <label for="opt-glowHoldSec" class="label">光暈停留秒數</label>
+              <span id="val-glowHoldSec" style="font-variant-numeric:tabular-nums;color:var(--cu-muted);font-size:12px">3.5 秒</span>
             </div>
-            <div class="desc">桌面視窗的光暈停留時間。Chrome 分頁至少停留 9 秒。</div>
-            <input id="opt-glowHoldSec" type="range" min="0.5" max="12" step="0.5" value="3.5" />
+            <input id="opt-glowHoldSec" type="range" min="0.5" max="12" step="0.5" value="3.5" aria-label="光暈停留秒數" />
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">截圖時隱藏光暈與游標</div>
-              <div class="desc">擷取畫面時不把外框與游標疊層拍進去</div>
+              <div class="label">截圖與錄影時隱藏疊層</div>
+              <div class="desc">擷取畫面時不拍入外框與游標</div>
             </div>
-            <label class="switch"><input id="opt-excludeFromCapture" type="checkbox" /><span class="slider"></span></label>
-          </div>
-          <div class="row">
-            <div class="label-box">
-              <div class="label">測試邊框</div>
-              <div class="desc">在目前的視窗上短暫顯示邊框顏色</div>
-            </div>
-            <button id="btn-glow-preview" class="btn" type="button">測試預覽</button>
+            <label class="switch"><input id="opt-excludeFromCapture" type="checkbox" aria-label="截圖與錄影時隱藏疊層" /><span class="slider"></span></label>
           </div>
         </div>
       </div>
 
       <div>
-        <div class="section-title">@ 選單與目標來源</div>
+        <div class="sec-head"><div class="section-title">@ 選單</div></div>
         <div class="card">
           <div class="row">
             <div class="label-box">
-              <div class="label">啟用輸入框的 @ 選單</div>
-              <div class="desc">輸入 @ 時顯示 Chrome 分頁與桌面視窗，不會改寫 rules/ 裡的其他檔案</div>
+              <div class="label">聊天框 @ 選單顯示 Computer Use</div>
+              <div class="desc">輸入 @ 或 @cu: 快速挑選分頁與視窗</div>
             </div>
-            <label class="switch"><input id="opt-mentionMenuEnabled" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-mentionMenuEnabled" type="checkbox" aria-label="聊天框 @ 選單顯示 Computer Use" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">@ 選單包含 Windows 桌面視窗</div>
-              <div class="desc">除 Chrome 分頁外，亦列出開啟中的桌面應用程式視窗</div>
+              <div class="label">包含 Windows 桌面視窗</div>
+              <div class="desc">於 @ 選單同時列出桌面應用程式</div>
             </div>
-            <label class="switch"><input id="opt-mentionShowDesktopWindows" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-mentionShowDesktopWindows" type="checkbox" aria-label="包含 Windows 桌面視窗" /><span class="slider"></span></label>
           </div>
+        </div>
+      </div>
+
+      <details class="details-card">
+        <summary>
+          <span>進階設定與維護</span>
+          <span class="desc" style="margin:0">入口、回退、自動更新</span>
+        </summary>
+        <div>
           <div class="row">
             <div class="label-box">
               <div class="label">左側導覽欄快捷入口</div>
-              <div class="desc">於 Antigravity 左側欄新增 Computer Use 快速設定按鈕</div>
+              <div class="desc">顯示左側欄「Computer Use」項目</div>
             </div>
-            <label class="switch"><input id="opt-sidebarEntryEnabled" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-sidebarEntryEnabled" type="checkbox" aria-label="左側導覽欄快捷入口" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">沒有除錯埠時改回舊的規則檔</div>
-              <div class="desc">沒有除錯埠時，改回同步舊的規則檔，不改寫 rules/ 裡的其他檔案。</div>
+              <div class="label">無除錯埠時改回舊規則檔</div>
+              <div class="desc">停用原生注入時同步備援規則檔</div>
             </div>
-            <label class="switch"><input id="opt-legacyRulesFallback" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-legacyRulesFallback" type="checkbox" aria-label="無除錯埠時改回舊規則檔" /><span class="slider"></span></label>
           </div>
-        </div>
-      </div>
-
-      <div>
-        <div class="section-title">自動更新與啟動捷徑</div>
-        <div class="card">
           <div class="row">
             <div class="label-box">
-              <div class="label">啟動時自動修補 Antigravity 除錯埠捷徑</div>
-              <div class="desc">自動為 .lnk 捷徑補上 --remote-debugging-port=0</div>
+              <div class="label">啟動時自動修補除錯埠捷徑</div>
+              <div class="desc">確保捷徑含 --remote-debugging-port=0</div>
             </div>
-            <label class="switch"><input id="opt-autoPatchShortcut" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-autoPatchShortcut" type="checkbox" aria-label="啟動時自動修補除錯埠捷徑" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
               <div class="label">背景自動更新</div>
-              <div class="desc">只在 main 分支，而且沒有本機修改時更新。</div>
+              <div class="desc">僅於乾淨的 main 分支自動拉取</div>
             </div>
-            <label class="switch"><input id="opt-autoUpdateEnabled" type="checkbox" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-autoUpdateEnabled" type="checkbox" aria-label="背景自動更新" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">更新檢查最短間隔（小時）</div>
-              <div class="desc">設為 0 會取消兩次更新檢查間的時間限制。</div>
+              <label for="opt-autoUpdateIntervalHours" class="label">檢查間隔（小時）</label>
+              <div class="desc">設為 0 取消冷卻限制</div>
             </div>
-            <input id="opt-autoUpdateIntervalHours" type="number" min="0" max="168" step="1" style="width:74px" />
+            <input id="opt-autoUpdateIntervalHours" type="number" min="0" max="168" step="1" aria-label="檢查間隔（小時）" style="width:72px;text-align:center" />
           </div>
         </div>
-      </div>
+      </details>
 
       <div class="btn-row" style="justify-content:flex-end">
-        <button id="btn-reset-settings" class="btn" type="button">還原預設值</button>
+        <button id="btn-reset-settings" class="btn btn-ghost" type="button">還原預設值</button>
       </div>
     </div>
 
-    <!-- 分頁 2：環境健檢 -->
-    <div id="pane-doctor" class="pane">
-      <div class="btn-row">
-        <button id="btn-run-doctor" class="btn btn-primary" type="button">重新健檢</button>
-        <button id="btn-patch-shortcut" class="btn" type="button">修補除錯埠捷徑</button>
-      </div>
-      <div id="doctor-list" class="card">
-        <div class="row"><span class="desc">正在載入環境健檢狀態…</span></div>
-      </div>
+    <!-- 分頁 3：系統與更新 -->
+    <div id="pane-doctor" class="pane" role="tabpanel" aria-labelledby="tab-doctor">
       <div>
-        <div class="section-title">外掛更新與核心維護</div>
+        <div class="sec-head"><div class="section-title">版本與更新進度</div></div>
         <div class="card">
           <div class="row-col">
-            <div class="desc">從 GitHub 同步最新外掛程式，或一併升級底層 cua-driver。</div>
-            <div class="btn-row">
-              <button id="btn-update-plugin" class="btn" type="button">立即更新外掛</button>
-              <button id="btn-upgrade-driver" class="btn" type="button">更新並升級 cua-driver</button>
+            <div>
+              <div id="update-title" class="label">正在檢查版本…</div>
+              <div id="update-desc" class="desc">從 GitHub 確認是否有新版本</div>
             </div>
-            <div id="update-log" class="log-box" style="display:none"></div>
+            <div class="btn-row">
+              <button id="btn-check-update" class="btn btn-ghost btn-sm" type="button">檢查更新</button>
+              <button id="btn-update-plugin" class="btn btn-sm" type="button" hidden>立即更新</button>
+              <button id="btn-upgrade-driver" class="btn btn-sm" type="button">升級驅動</button>
+            </div>
+            <div id="update-progress-wrap" hidden style="display:none;flex-direction:column;gap:8px;margin-top:2px">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px">
+                <span id="update-stage-label">準備中…</span>
+                <span id="update-percent" style="font-variant-numeric:tabular-nums;color:var(--cu-muted)">0%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="update-progressbar">
+                <div id="update-progress-fill" class="progress-fill" style="width:0%"></div>
+              </div>
+              <div id="update-steps" class="step-list"></div>
+              <details id="update-log-details" hidden>
+                <summary style="cursor:pointer;font-size:11.5px;color:var(--cu-muted);display:flex;align-items:center;justify-content:space-between">
+                  <span>查看詳細紀錄</span>
+                  <button id="btn-copy-update-log" class="btn btn-sm btn-ghost" type="button">複製</button>
+                </summary>
+                <pre id="update-log" class="log-box"></pre>
+              </details>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- 分頁 3：即時目標 -->
-    <div id="pane-targets" class="pane">
-      <div class="search-bar">
-        <input id="target-search" type="text" placeholder="搜尋 Chrome 分頁或桌面視窗…" />
-        <button id="btn-refresh-targets" class="btn" type="button">重新整理</button>
-      </div>
-      <div class="desc" style="padding:0 2px">點選目標即可附加至目前對話。沒有可用的輸入框時，可複製目標參照。</div>
       <div>
-        <div class="section-title" id="tabs-heading">Chrome 分頁</div>
-        <div id="chrome-connection" class="card" hidden>
-          <div class="row">
-            <span id="chrome-connection-detail" class="desc" role="status"></span>
-            <button id="btn-connect-chrome" class="btn" type="button" hidden>連線 Chrome</button>
+        <div class="sec-head">
+          <div id="doctor-heading" class="section-title">執行環境健檢</div>
+          <div class="btn-row">
+            <button id="btn-patch-shortcut" class="btn btn-ghost btn-sm" type="button">修補捷徑</button>
+            <button id="btn-run-doctor" class="btn btn-sm" type="button">重檢</button>
           </div>
         </div>
-        <div id="targets-tabs" class="card"><div class="row"><span class="desc">掃描中…</span></div></div>
-      </div>
-      <div>
-        <div class="section-title" id="wins-heading">Windows 桌面視窗</div>
-        <div id="targets-wins" class="card"><div class="row"><span class="desc">掃描中…</span></div></div>
+        <div id="doctor-list" class="card">
+          <div class="row"><span class="desc">正在載入環境健檢狀態…</span></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast-wrap" class="toast-wrap" role="status" aria-live="polite"></div>
 
   <script>
     (() => {
@@ -560,29 +934,119 @@
         return h;
       };
 
-      const toastEl = document.getElementById('toast');
+      function esc(str) {
+        return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      const toastWrap = document.getElementById('toast-wrap');
       let toastTimer = null;
-      function showToast(msg) {
-        toastEl.textContent = msg;
-        toastEl.classList.add('show');
+      function showToast(msg, undoFn = null, durationMs = 2400) {
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+        toastWrap.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'toast';
+        const text = document.createElement('span');
+        text.textContent = msg;
+        box.appendChild(text);
+        if (typeof undoFn === 'function') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'toast-undo';
+          btn.textContent = '復原';
+          btn.addEventListener('click', () => {
+            clearTimeout(toastTimer);
+            toastWrap.innerHTML = '';
+            void undoFn();
+          });
+          box.appendChild(btn);
+        }
+        toastWrap.appendChild(box);
+        toastTimer = setTimeout(() => { toastWrap.innerHTML = ''; }, durationMs);
       }
 
       let currentSettings = {};
       let latestTargets = { tabs: [], windows: [] };
-      let activeTab = 'settings';
+      let latestVersion = '2.2.0';
+      let latestUpdateInfo = null;
+      let latestUpdateStatus = null;
+      let activeTab = 'targets';
+      let targetFilter = 'all';
+      let chromeConnecting = false;
+      let updatePollTimer = null;
 
-      // 分頁切換
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          activeTab = btn.dataset.tab;
-          document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
-          document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === `pane-${activeTab}`));
-          if (activeTab === 'doctor') void loadDoctor();
-          if (activeTab === 'targets') void loadTargets();
+      const tabButtons = [...document.querySelectorAll('.tab-btn')];
+      function switchTab(nextTab, focusBtn = false) {
+        activeTab = nextTab;
+        tabButtons.forEach(b => {
+          const on = b.dataset.tab === activeTab;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+          b.tabIndex = on ? 0 : -1;
+          if (on && focusBtn) b.focus();
+        });
+        document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === `pane-${activeTab}`));
+        if (activeTab === 'doctor') {
+          void loadDoctor();
+          void checkUpdates(true);
+        }
+        if (activeTab === 'targets') void loadTargets();
+      }
+
+      tabButtons.forEach((btn, idx) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab, false));
+        btn.addEventListener('keydown', e => {
+          let next = idx;
+          if (e.key === 'ArrowRight') next = (idx + 1) % tabButtons.length;
+          else if (e.key === 'ArrowLeft') next = (idx - 1 + tabButtons.length) % tabButtons.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = tabButtons.length - 1;
+          else return;
+          e.preventDefault();
+          switchTab(tabButtons[next].dataset.tab, true);
         });
       });
+
+      document.getElementById('pill-agy')?.addEventListener('click', () => switchTab('doctor', false));
+      document.getElementById('pill-chrome')?.addEventListener('click', () => switchTab('targets', false));
+      document.getElementById('pill-ver')?.addEventListener('click', () => switchTab('doctor', false));
+
+      function resolveAccentHex() {
+        const val = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        return /^#[0-9a-fA-F]{6}$/.test(val) ? val : '#4CCCE0';
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = String(hex || '').replace('#', '');
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(76, 204, 224, ${alpha})`;
+        const r = Number.parseInt(clean.slice(0, 2), 16);
+        const g = Number.parseInt(clean.slice(2, 4), 16);
+        const b = Number.parseInt(clean.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function updatePreviewStage(s) {
+        const win = document.getElementById('preview-window');
+        const cDot = document.getElementById('preview-cursor-dot');
+        const cTxt = document.getElementById('preview-cursor-txt');
+        const hTxt = document.getElementById('preview-hold-txt');
+        const capTxt = document.getElementById('preview-cap-txt');
+        const cursorHex = !s.cursorColor || s.cursorColor === 'auto' ? resolveAccentHex() : s.cursorColor;
+        const glowHex = !s.glowColor || s.glowColor === 'auto' ? cursorHex : s.glowColor;
+        if (win) {
+          win.classList.toggle('glow-off', !s.glowEnabled);
+          if (s.glowEnabled) {
+            win.style.setProperty('--preview-glow', glowHex);
+            win.style.setProperty('--preview-shadow', `0 0 0 1px ${hexToRgba(glowHex, 0.28)}, 0 0 14px ${hexToRgba(glowHex, 0.2)}`);
+          } else {
+            win.style.removeProperty('--preview-glow');
+            win.style.removeProperty('--preview-shadow');
+          }
+        }
+        if (cDot) cDot.style.background = cursorHex;
+        if (cTxt) cTxt.textContent = `游標 ${!s.cursorColor || s.cursorColor === 'auto' ? '自動' : cursorHex}`;
+        if (hTxt) hTxt.textContent = s.glowEnabled ? `光暈 ${s.glowHoldSec ?? 3.5} 秒` : '光暈關閉';
+        if (capTxt) capTxt.hidden = !s.excludeFromCapture;
+      }
 
       function renderSettings(s) {
         currentSettings = { ...s };
@@ -609,18 +1073,24 @@
         if (intEl) intEl.value = String(s.autoUpdateIntervalHours ?? 6);
 
         const col = String(s.glowColor || 'auto');
-        document.querySelectorAll('#color-swatches .swatch').forEach(sw => {
-          sw.classList.toggle('selected', sw.dataset.color.toLowerCase() === col.toLowerCase());
+        document.querySelectorAll('#color-swatches button').forEach(sw => {
+          const match = sw.dataset.color.toLowerCase() === col.toLowerCase();
+          sw.classList.toggle('selected', match);
+          sw.setAttribute('aria-pressed', match ? 'true' : 'false');
         });
         const glowPicker = document.getElementById('opt-glowColorPicker');
         if (glowPicker && /^#[0-9a-fA-F]{6}$/.test(col)) glowPicker.value = col;
 
         const cursor = String(s.cursorColor || 'auto');
-        document.querySelectorAll('#cursor-swatches .swatch').forEach(sw => {
-          sw.classList.toggle('selected', sw.dataset.color.toLowerCase() === cursor.toLowerCase());
+        document.querySelectorAll('#cursor-swatches button').forEach(sw => {
+          const match = sw.dataset.color.toLowerCase() === cursor.toLowerCase();
+          sw.classList.toggle('selected', match);
+          sw.setAttribute('aria-pressed', match ? 'true' : 'false');
         });
         const cursorPicker = document.getElementById('opt-cursorColorPicker');
         if (cursorPicker && /^#[0-9a-fA-F]{6}$/.test(cursor)) cursorPicker.value = cursor;
+
+        updatePreviewStage(currentSettings);
       }
 
       async function savePatch(patch, toastMsg = '設定已即時套用') {
@@ -640,7 +1110,6 @@
         }
       }
 
-      // 綁定設定事件
       for (const id of [
         'glowEnabled',
         'excludeFromCapture',
@@ -656,7 +1125,7 @@
         });
       }
 
-      document.querySelectorAll('#color-swatches .swatch').forEach(sw => {
+      document.querySelectorAll('#color-swatches button').forEach(sw => {
         sw.addEventListener('click', () => void savePatch(
           { glowColor: sw.dataset.color },
           sw.dataset.color === 'auto' ? '邊框顏色已改為自動' : `邊框顏色已改為 ${sw.dataset.color}`
@@ -665,7 +1134,7 @@
       document.getElementById('opt-glowColorPicker')?.addEventListener('change', e => {
         void savePatch({ glowColor: e.target.value }, `邊框顏色已改為 ${e.target.value.toUpperCase()}`);
       });
-      document.querySelectorAll('#cursor-swatches .swatch').forEach(sw => {
+      document.querySelectorAll('#cursor-swatches button').forEach(sw => {
         sw.addEventListener('click', () => void savePatch(
           { cursorColor: sw.dataset.color },
           sw.dataset.color === 'auto' ? '游標顏色已改為自動' : `游標顏色已改為 ${sw.dataset.color}`
@@ -677,7 +1146,9 @@
 
       const holdInput = document.getElementById('opt-glowHoldSec');
       holdInput?.addEventListener('input', e => {
-        document.getElementById('val-glowHoldSec').textContent = `${e.target.value} 秒`;
+        const v = Number(e.target.value);
+        document.getElementById('val-glowHoldSec').textContent = `${v} 秒`;
+        updatePreviewStage({ ...currentSettings, glowHoldSec: v });
       });
       holdInput?.addEventListener('change', e => {
         void savePatch({ glowHoldSec: Number(e.target.value) });
@@ -687,44 +1158,271 @@
         void savePatch({ autoUpdateIntervalHours: Number(e.target.value) });
       });
 
-      document.getElementById('btn-glow-preview')?.addEventListener('click', async () => {
+      async function triggerGlowPreview(hwnd = 0) {
         try {
           await fetch(apiUrl('/api/glow/preview'), {
             method: 'POST',
             headers: apiHeaders(true),
-            body: JSON.stringify({ color: currentSettings.glowColor, holdSec: Math.min(3, currentSettings.glowHoldSec || 2.5) }),
+            body: JSON.stringify({
+              color: currentSettings.glowColor,
+              holdSec: hwnd ? 2 : Math.min(3, currentSettings.glowHoldSec || 2.5),
+              hwnd,
+            }),
           });
-          showToast('已送出光暈閃爍預覽信號');
+          showToast(hwnd ? '已於目標視窗閃爍光暈定位' : '已送出光暈閃爍預覽');
         } catch {
           showToast('預覽觸發失敗');
         }
-      });
+      }
+      document.getElementById('btn-glow-preview')?.addEventListener('click', () => void triggerGlowPreview(0));
 
       document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
+        const snapshot = { ...currentSettings };
         const res = await fetch(apiUrl('/api/settings/reset'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
         const data = await res.json();
         if (data.ok && data.settings) {
           renderSettings(data.settings);
-          showToast('已還原全部預設設定');
+          showToast('已還原全部預設設定', async () => {
+            await savePatch(snapshot, '已復原先前設定');
+          }, 6000);
         }
       });
 
-      // 環境健檢
+      async function copyText(text, okMsg) {
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            showToast(okMsg);
+            return;
+          }
+        } catch {}
+        showToast('無法存取剪貼簿，請手動複製');
+      }
+
+      // 更新檢查與進度條
+      function syncUpdateButtons() {
+        const st = latestUpdateStatus;
+        const info = latestUpdateInfo;
+        const running = Boolean(st?.running);
+        const btnCheck = document.getElementById('btn-check-update');
+        const btnUpdate = document.getElementById('btn-update-plugin');
+        const btnDriver = document.getElementById('btn-upgrade-driver');
+
+        if (btnCheck) btnCheck.disabled = running;
+        const showUpdateBtn = Boolean(info?.hasUpdate || info?.error || (running && !st?.upgradeDriver));
+        if (btnUpdate) {
+          btnUpdate.hidden = !showUpdateBtn;
+          btnUpdate.disabled = running;
+          btnUpdate.classList.toggle('btn-primary', Boolean(info?.hasUpdate));
+          btnUpdate.textContent = (running && !st?.upgradeDriver)
+            ? '更新中…'
+            : info?.hasUpdate
+              ? `更新至 v${info.latestVersion}`
+              : '手動嘗試更新';
+        }
+        if (btnDriver) {
+          btnDriver.disabled = running;
+          btnDriver.textContent = (running && st?.upgradeDriver)
+            ? '升級中…'
+            : info?.hasUpdate
+              ? '更新並升級驅動'
+              : '升級驅動';
+        }
+      }
+
+      function renderUpdateCheck() {
+        const titleEl = document.getElementById('update-title');
+        const descEl = document.getElementById('update-desc');
+        const pillEl = document.getElementById('pill-ver');
+        const dotEl = document.getElementById('dot-ver');
+        const txtEl = document.getElementById('txt-ver');
+
+        if (latestUpdateInfo?.hasUpdate) {
+          pillEl?.classList.add('highlight');
+          if (dotEl) dotEl.className = 'status-dot info';
+          if (txtEl) txtEl.textContent = `有新版 v${latestUpdateInfo.latestVersion}`;
+          if (titleEl) titleEl.textContent = `發現新版 v${latestUpdateInfo.latestVersion}（目前 v${latestVersion}）`;
+          if (descEl) descEl.textContent = '可點擊更新按鈕同步 GitHub 最新程式碼。';
+        } else {
+          pillEl?.classList.remove('highlight');
+          if (dotEl) dotEl.className = 'status-dot pass';
+          if (txtEl) txtEl.textContent = `v${latestVersion} · 已最新`;
+          if (titleEl) titleEl.textContent = `目前版本 v${latestVersion}${latestUpdateInfo?.currentCommit ? ` · ${latestUpdateInfo.currentCommit}` : ''}`;
+          if (descEl) {
+            descEl.textContent = latestUpdateInfo?.error
+              ? `版本檢查提示：${latestUpdateInfo.error}`
+              : latestUpdateInfo?.dirty
+                ? '本機程式碼有未提交修改（自動更新已暫停，避免覆蓋你的編輯）。'
+                : latestUpdateInfo?.latestVersion
+                  ? '已與 GitHub main 分支同步。'
+                  : '點擊檢查更新查詢最新版本。';
+          }
+        }
+        syncUpdateButtons();
+      }
+
+      function renderUpdateStatus() {
+        const st = latestUpdateStatus;
+        const wrap = document.getElementById('update-progress-wrap');
+        const running = Boolean(st?.running);
+        syncUpdateButtons();
+
+        if (!st || (!running && st.ok === null)) {
+          if (wrap) { wrap.hidden = true; wrap.style.display = 'none'; }
+          return;
+        }
+        if (wrap) { wrap.hidden = false; wrap.style.display = 'flex'; }
+        document.getElementById('update-stage-label').textContent = st.stageLabel || '';
+        document.getElementById('update-percent').textContent = `${st.percent ?? 0}%`;
+        const bar = document.getElementById('update-progressbar');
+        bar?.setAttribute('aria-valuenow', String(st.percent ?? 0));
+        const fill = document.getElementById('update-progress-fill');
+        if (fill) {
+          fill.style.width = `${st.percent ?? 0}%`;
+          fill.style.background = st.ok === false ? 'var(--fail)' : st.ok === true ? 'var(--pass)' : 'var(--accent)';
+        }
+        const sym = s => s === 'done' ? '✓' : s === 'error' ? '✕' : s === 'active' ? '●' : '○';
+        document.getElementById('update-steps').innerHTML = (st.steps || []).map(step =>
+          `<div class="step-item ${esc(step.status)}"><span aria-hidden="true">${sym(step.status)}</span><span>${esc(step.label)}</span></div>`
+        ).join('');
+
+        const details = document.getElementById('update-log-details');
+        const logEl = document.getElementById('update-log');
+        if (st.output) {
+          if (details) {
+            details.hidden = false;
+            if (st.ok === false) details.open = true;
+          }
+          if (logEl) logEl.textContent = st.output;
+        }
+      }
+
+      async function checkUpdates(quiet = false) {
+        const btn = document.getElementById('btn-check-update');
+        if (!quiet && btn) { btn.disabled = true; btn.textContent = '檢查中…'; }
+        try {
+          const res = await fetch(apiUrl('/api/update/check'), { headers: apiHeaders() });
+          const data = await res.json();
+          if (data?.ok) {
+            latestUpdateInfo = data;
+            renderUpdateCheck();
+          }
+        } catch {}
+        if (!quiet && btn) { btn.disabled = false; btn.textContent = '檢查更新'; }
+      }
+
+      async function pollUpdateStatus() {
+        try {
+          const res = await fetch(apiUrl('/api/update/status'), { headers: apiHeaders() });
+          const data = await res.json();
+          if (data?.ok && data.status) {
+            latestUpdateStatus = data.status;
+            renderUpdateStatus();
+            if (!data.status.running) {
+              clearInterval(updatePollTimer);
+              updatePollTimer = null;
+              if (data.status.ok) {
+                void checkUpdates(true);
+                void loadDoctor();
+              }
+            }
+          }
+        } catch {
+          clearInterval(updatePollTimer);
+          updatePollTimer = null;
+        }
+      }
+
+      async function startUpdate(upgradeDriver) {
+        try {
+          const res = await fetch(apiUrl('/api/update'), {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ upgradeDriver }),
+          });
+          const data = await res.json();
+          if (data?.ok && data.status) {
+            latestUpdateStatus = data.status;
+            renderUpdateStatus();
+            if (data.status.running) {
+              clearInterval(updatePollTimer);
+              updatePollTimer = setInterval(() => void pollUpdateStatus(), 400);
+            }
+          }
+        } catch {
+          showToast('更新啟動失敗');
+        }
+      }
+
+      document.getElementById('btn-check-update')?.addEventListener('click', () => void checkUpdates(false));
+      document.getElementById('btn-update-plugin')?.addEventListener('click', () => void startUpdate(false));
+      document.getElementById('btn-upgrade-driver')?.addEventListener('click', () => void startUpdate(true));
+      document.getElementById('btn-copy-update-log')?.addEventListener('click', e => {
+        e.preventDefault();
+        if (latestUpdateStatus?.output) void copyText(latestUpdateStatus.output, '已複製更新紀錄');
+      });
+
+      // 環境健檢（問題優先＋就地修復）
+      async function patchShortcuts() {
+        const res = await fetch(apiUrl('/api/launcher/patch'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+        const data = await res.json();
+        const patched = data?.result?.patched?.length || 0;
+        const already = data?.result?.alreadyPatched?.length || 0;
+        showToast(patched > 0 ? `已修補 ${patched} 個捷徑（重開 Antigravity 生效）` : `已有 ${already} 個捷徑含除錯埠參數`);
+        void loadDoctor();
+      }
+
       async function loadDoctor() {
         const listEl = document.getElementById('doctor-list');
+        const headingEl = document.getElementById('doctor-heading');
         try {
           const res = await fetch(apiUrl('/api/doctor'), { headers: apiHeaders() });
           const data = await res.json();
           if (!data.ok || !data.report) return;
-          listEl.innerHTML = data.report.checks.map(c => `
-            <div class="row">
-              <div class="label-box">
-                <div class="label">${esc(c.label)}</div>
-                <div class="desc">${esc(c.detail)}</div>
+          const sum = data.report.summary || { total: 0, pass: 0, warn: 0, fail: 0 };
+          const issues = sum.fail + sum.warn;
+          if (headingEl) {
+            headingEl.textContent = issues > 0
+              ? `執行環境健檢 · ${issues} 項需要注意`
+              : `執行環境健檢 · 全部就緒 (${sum.pass}/${sum.total})`;
+          }
+          const weight = { fail: 0, warn: 1, pass: 2 };
+          const sorted = [...data.report.checks].sort((a, b) => (weight[a.level] ?? 3) - (weight[b.level] ?? 3));
+          listEl.innerHTML = sorted.map(c => {
+            let fixBtn = '';
+            if (c.id === 'chrome-cdp' && latestTargets.chromeState === 'approval-required') {
+              fixBtn = `<button class="btn btn-sm btn-primary" data-fix="connect-chrome" type="button" ${chromeConnecting ? 'disabled' : ''}>${chromeConnecting ? '連線中…' : '連線 Chrome'}</button>`;
+            } else if (c.level !== 'pass') {
+              if (c.id === 'antigravity-cdp') fixBtn = '<button class="btn btn-sm" data-fix="shortcut" type="button">修補捷徑</button>';
+              else if (c.id === 'chrome-cdp') {
+                fixBtn = '<button class="btn btn-sm" data-fix="copy-chrome" type="button">複製網址</button>';
+              } else if (c.id === 'cua-driver') {
+                fixBtn = '<button class="btn btn-sm" data-fix="upgrade-driver" type="button">升級驅動</button>';
+              }
+            }
+            const levelText = c.level === 'pass' ? '通過' : c.level === 'warn' ? '注意' : '異常';
+            return `
+              <div class="row">
+                <div class="label-box">
+                  <div class="label">${esc(c.label)}</div>
+                  <div class="desc">${esc(c.detail)}</div>
+                </div>
+                <div class="btn-row">
+                  ${fixBtn}
+                  <span class="badge ${esc(c.level)}">${levelText}</span>
+                </div>
               </div>
-              <span class="badge ${esc(c.level)}">${c.level.toUpperCase()}</span>
-            </div>
-          `).join('');
+            `;
+          }).join('');
+          listEl.querySelectorAll('[data-fix]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const kind = btn.dataset.fix;
+              if (kind === 'shortcut') void patchShortcuts();
+              else if (kind === 'connect-chrome') void connectChromeFlow();
+              else if (kind === 'copy-chrome') void copyText('chrome://inspect/#remote-debugging', '已複製 Chrome 偵錯網址');
+              else if (kind === 'upgrade-driver') void startUpdate(true);
+            });
+          });
         } catch {
           listEl.innerHTML = '<div class="row"><span class="desc">健檢讀取失敗</span></div>';
         }
@@ -734,56 +1432,56 @@
         showToast('正在重新健檢…');
         void loadDoctor();
       });
-
-      document.getElementById('btn-patch-shortcut')?.addEventListener('click', async () => {
-        const res = await fetch(apiUrl('/api/launcher/patch'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
-        const data = await res.json();
-        const patched = data?.result?.patched?.length || 0;
-        const already = data?.result?.alreadyPatched?.length || 0;
-        showToast(patched > 0 ? `已修補 ${patched} 個捷徑（重開 Antigravity 生效）` : `已有 ${already} 個捷徑含除錯埠參數`);
-        void loadDoctor();
-      });
-
-      async function triggerUpdate(upgradeDriver) {
-        const logEl = document.getElementById('update-log');
-        logEl.style.display = 'block';
-        logEl.textContent = upgradeDriver ? '正在更新外掛並升級 cua-driver…' : '正在檢查並拉取最新外掛…';
-        try {
-          const res = await fetch(apiUrl('/api/update'), {
-            method: 'POST',
-            headers: apiHeaders(true),
-            body: JSON.stringify({ upgradeDriver }),
-          });
-          const data = await res.json();
-          logEl.textContent = data?.result?.output || (data.ok ? '完成' : '失敗');
-          showToast(data.ok ? '更新檢查完成，詳情請見下方紀錄' : '更新發生錯誤');
-        } catch (err) {
-          logEl.textContent = String(err);
-        }
-      }
-      document.getElementById('btn-update-plugin')?.addEventListener('click', () => void triggerUpdate(false));
-      document.getElementById('btn-upgrade-driver')?.addEventListener('click', () => void triggerUpdate(true));
+      document.getElementById('btn-patch-shortcut')?.addEventListener('click', () => void patchShortcuts());
 
       // 即時目標
-      function esc(str) {
-        return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      }
-
-      let chromeConnecting = false;
-
       function renderChromeConnection() {
         const state = latestTargets.chromeState;
-        const hint = chromeConnecting ? '正在用電腦操作點擊 Chrome 的「允許」。若畫面還在，再手動按一次即可。'
-          : state === 'approval-required' ? 'Chrome 已啟用遠端偵錯。按「連線 Chrome」後，會自動點擊「允許」。'
-          : state === 'not-enabled' ? '請確認 Chrome 已開啟，並在 chrome://inspect/#remote-debugging 啟用遠端偵錯。'
-          : state === 'unavailable' ? '暫時無法讀取 Chrome 分頁。請確認 Chrome 仍在執行，再按重新整理。'
-          : '';
-        document.getElementById('chrome-connection').hidden = !hint;
-        document.getElementById('chrome-connection-detail').textContent = hint;
-        const button = document.getElementById('btn-connect-chrome');
-        button.hidden = state !== 'approval-required';
-        button.disabled = chromeConnecting;
-        return hint;
+        const card = document.getElementById('chrome-connection');
+        const titleEl = document.getElementById('chrome-connection-title');
+        const detailEl = document.getElementById('chrome-connection-detail');
+        const btnConnect = document.getElementById('btn-connect-chrome');
+        const btnCopy = document.getElementById('btn-copy-chrome-url');
+        const prog = document.getElementById('chrome-connect-progress');
+        const dotEl = document.getElementById('dot-chrome');
+        const txtEl = document.getElementById('txt-chrome');
+
+        if (state === 'connected') {
+          if (dotEl) dotEl.className = 'status-dot pass';
+          if (txtEl) txtEl.textContent = `Chrome · ${(latestTargets.tabs || []).length} 分頁`;
+          card.hidden = true;
+          return false;
+        }
+        if (state === 'approval-required') {
+          if (dotEl) dotEl.className = 'status-dot info';
+          if (txtEl) txtEl.textContent = 'Chrome · 點此連線';
+        } else {
+          if (dotEl) dotEl.className = 'status-dot warn';
+          if (txtEl) txtEl.textContent = 'Chrome · 未啟用';
+        }
+
+        if (!state) { card.hidden = true; return false; }
+        card.hidden = false;
+        prog.hidden = !chromeConnecting;
+        btnConnect.hidden = state !== 'approval-required';
+        btnConnect.disabled = chromeConnecting;
+        btnConnect.textContent = chromeConnecting ? '連線中…' : '連線 Chrome';
+        btnCopy.hidden = state !== 'not-enabled';
+
+        if (chromeConnecting) {
+          titleEl.textContent = '正在連線 Chrome…';
+          detailEl.textContent = '偵測授權視窗 → 背景點擊「允許」 → 載入分頁中…';
+        } else if (state === 'approval-required') {
+          titleEl.textContent = 'Chrome 已準備好連線';
+          detailEl.textContent = '點擊下方按鈕後，外掛會在背景點擊「允許」。';
+        } else if (state === 'not-enabled') {
+          titleEl.textContent = '需要啟用 Chrome 遠端偵錯';
+          detailEl.textContent = '1. 複製網址貼到 Chrome 開啟 → 2. 勾選允許遠端偵錯 → 3. 重新檢查。';
+        } else {
+          titleEl.textContent = '暫時無法讀取 Chrome 分頁';
+          detailEl.textContent = '請確認 Chrome 仍在執行，再點擊重新檢查。';
+        }
+        return true;
       }
 
       function renderTargetIcon(src, fallback) {
@@ -792,47 +1490,79 @@
       }
 
       function renderTargets() {
-        const chromeHint = renderChromeConnection();
-        const q = (document.getElementById('target-search')?.value || '').trim().toLowerCase();
+        const hasChromeCard = renderChromeConnection();
+        const rawQ = document.getElementById('target-search')?.value || '';
+        const q = rawQ.trim().toLowerCase();
+        const clearBtn = document.getElementById('btn-clear-search');
+        if (clearBtn) clearBtn.hidden = !rawQ;
+
         const tabs = (latestTargets.tabs || []).filter(t => !q || `${t.title} ${t.domain} ${t.url}`.toLowerCase().includes(q));
         const wins = (latestTargets.windows || []).filter(w => !q || `${w.title} ${w.processName}`.toLowerCase().includes(q));
+        const total = tabs.length + wins.length;
+
+        document.querySelectorAll('.filter-pill').forEach(pill => {
+          const f = pill.dataset.filter;
+          pill.setAttribute('aria-pressed', f === targetFilter ? 'true' : 'false');
+          if (f === 'all') pill.textContent = `全部 (${total})`;
+          else if (f === 'tabs') pill.textContent = `Chrome (${tabs.length})`;
+          else if (f === 'wins') pill.textContent = `視窗 (${wins.length})`;
+        });
 
         document.getElementById('tabs-heading').textContent = `Chrome 分頁 (${tabs.length})`;
         document.getElementById('wins-heading').textContent = `Windows 桌面視窗 (${wins.length})`;
 
+        const showTabs = targetFilter === 'all' || targetFilter === 'tabs';
+        const showWins = targetFilter === 'all' || targetFilter === 'wins';
+        document.getElementById('sec-tabs').hidden = !showTabs || (tabs.length === 0 && hasChromeCard);
+        document.getElementById('sec-wins').hidden = !showWins;
+
         const tabsEl = document.getElementById('targets-tabs');
-        tabsEl.hidden = tabs.length === 0 && Boolean(chromeHint);
         tabsEl.innerHTML = tabs.length
           ? tabs.map((t, i) => `
-            <div class="target-row" data-kind="tab" data-idx="${i}">
-              ${renderTargetIcon(t.faviconUrl, '🌐')}
-              <div class="t-meta">
-                <div class="t-title">${esc(t.title)}</div>
-                <div class="t-sub">${esc(t.domain || t.url)}</div>
-              </div>
-              ${t.viewing ? '<span class="pill-viewing">● 瀏覽中</span>' : ''}
+            <div class="target-item">
+              <button class="target-main" type="button" data-kind="tab" data-idx="${i}" title="${esc(t.title)}\n${esc(t.url || t.domain)}">
+                ${renderTargetIcon(t.faviconUrl, '🌐')}
+                <div class="t-meta">
+                  <div class="t-title">${esc(t.title || '未命名分頁')}</div>
+                  <div class="t-sub">${esc((t.viewing ? '● 目前瀏覽中 · ' : '') + (t.domain || t.url || ''))}</div>
+                </div>
+                ${t.viewing ? '<span class="pill-viewing">瀏覽中</span>' : ''}
+              </button>
             </div>
           `).join('')
-          : '<div class="row"><span class="desc">目前無符合的 Chrome 分頁</span></div>';
+          : `<div class="row"><span class="desc">${q ? `找不到符合「${esc(rawQ.trim())}」的分頁` : '目前無 Chrome 分頁'}</span>${q ? '<button class="btn btn-sm" data-clear-q="1" type="button">清除</button>' : ''}</div>`;
 
         const winsEl = document.getElementById('targets-wins');
         winsEl.innerHTML = wins.length
           ? wins.map((w, i) => `
-            <div class="target-row" data-kind="win" data-idx="${i}">
-              ${renderTargetIcon(w.iconUrl, '🪟')}
-              <div class="t-meta">
-                <div class="t-title">${esc(w.title)}</div>
-                <div class="t-sub">${esc(w.processName)} · PID ${esc(w.pid)}</div>
-              </div>
+            <div class="target-item">
+              <button class="target-main" type="button" data-kind="win" data-idx="${i}" title="${esc(w.title)}\n${esc(w.processName)} (PID ${esc(w.pid)})">
+                ${renderTargetIcon(w.iconUrl, '🪟')}
+                <div class="t-meta">
+                  <div class="t-title">${esc(w.title)}</div>
+                  <div class="t-sub">${esc(w.processName)} · PID ${esc(w.pid)}${w.minimized ? ' · 已最小化' : ''}</div>
+                </div>
+              </button>
+              ${w.hwnd > 0 ? `<button class="target-locate" type="button" data-hwnd="${esc(w.hwnd)}" aria-label="在「${esc(w.title)}」視窗閃爍光暈定位" title="在真實視窗上閃一下定位">閃一下</button>` : ''}
             </div>
           `).join('')
-          : '<div class="row"><span class="desc">目前無符合的桌面視窗</span></div>';
+          : `<div class="row"><span class="desc">${q ? `找不到符合「${esc(rawQ.trim())}」的視窗` : '目前無可見桌面視窗'}</span>${q ? '<button class="btn btn-sm" data-clear-q="1" type="button">清除</button>' : ''}</div>`;
 
-        tabsEl.querySelectorAll('.target-row').forEach(row => {
-          row.addEventListener('click', () => void attachTarget(tabs[Number(row.dataset.idx)]));
+        tabsEl.querySelectorAll('.target-main').forEach(btn => {
+          btn.addEventListener('click', () => void attachTarget(tabs[Number(btn.dataset.idx)]));
         });
-        winsEl.querySelectorAll('.target-row').forEach(row => {
-          row.addEventListener('click', () => void attachTarget(wins[Number(row.dataset.idx)]));
+        winsEl.querySelectorAll('.target-main').forEach(btn => {
+          btn.addEventListener('click', () => void attachTarget(wins[Number(btn.dataset.idx)]));
+        });
+        winsEl.querySelectorAll('.target-locate').forEach(btn => {
+          btn.addEventListener('click', () => void triggerGlowPreview(Number(btn.dataset.hwnd)));
+        });
+        document.querySelectorAll('[data-clear-q]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const inp = document.getElementById('target-search');
+            if (inp) { inp.value = ''; inp.focus(); }
+            renderTargets();
+          });
         });
       }
 
@@ -849,9 +1579,8 @@
             showToast(`已附加「${target.title}」至對話輸入框`);
             return;
           }
-          if (data?.materialized?.fallbackText && navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(data.materialized.fallbackText);
-            showToast('已複製目標參照，可貼到對話輸入框');
+          if (data?.materialized?.fallbackText) {
+            await copyText(data.materialized.fallbackText, '已複製目標參照，可貼到對話輸入框');
             return;
           }
         } catch {}
@@ -871,27 +1600,48 @@
         return false;
       }
 
-      document.getElementById('btn-connect-chrome').addEventListener('click', async () => {
+      async function connectChromeFlow() {
         chromeConnecting = true;
         renderChromeConnection();
         try {
           const response = await fetch(apiUrl('/api/targets/connect-chrome'), { method: 'POST', headers: apiHeaders() });
           if (!response.ok) throw new Error('Chrome connection failed');
           await loadTargets();
+          void loadDoctor();
+          showToast('Chrome 已連線');
         } catch {
           showToast('Chrome 連線未完成。若還看得到「允許遠端偵錯嗎？」，再按一次「允許」。');
         } finally {
           chromeConnecting = false;
           renderTargets();
         }
+      }
+
+      document.getElementById('btn-connect-chrome')?.addEventListener('click', () => void connectChromeFlow());
+      document.getElementById('btn-copy-chrome-url')?.addEventListener('click', () => {
+        void copyText('chrome://inspect/#remote-debugging', '已複製偵錯頁網址，請貼到 Chrome 開啟');
+      });
+      document.getElementById('btn-recheck-chrome')?.addEventListener('click', () => void loadTargets());
+
+      document.querySelectorAll('.filter-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          targetFilter = pill.dataset.filter || 'all';
+          renderTargets();
+        });
       });
 
-      document.getElementById('pane-targets').addEventListener('error', event => {
+      document.getElementById('pane-targets')?.addEventListener('error', event => {
         if (!(event.target instanceof HTMLImageElement)) return;
-        const isWindow = event.target.closest('.target-row')?.dataset.kind === 'win';
-        event.target.replaceWith(document.createTextNode(isWindow ? '🪟' : '🌐'));
+        const isWin = Boolean(event.target.closest('.target-item')?.querySelector('.target-locate'));
+        event.target.replaceWith(document.createTextNode(isWin ? '🪟' : '🌐'));
       }, true);
+
       document.getElementById('target-search')?.addEventListener('input', renderTargets);
+      document.getElementById('btn-clear-search')?.addEventListener('click', () => {
+        const inp = document.getElementById('target-search');
+        if (inp) { inp.value = ''; inp.focus(); }
+        renderTargets();
+      });
       document.getElementById('btn-refresh-targets')?.addEventListener('click', async () => {
         const refreshed = await loadTargets();
         showToast(refreshed ? '已重新整理目標清單' : '無法重新整理目標清單，請重試');
@@ -903,17 +1653,21 @@
           const res = await fetch(apiUrl('/api/state'), { headers: apiHeaders() });
           const data = await res.json();
           if (!data.ok) return;
-          document.getElementById('ver-pill').textContent = `v${data.version || '2.0.1'}`;
-          const dot = document.getElementById('cdp-dot');
-          dot.classList.toggle('connected', Boolean(data.cdp?.connected));
-          dot.title = data.cdp?.connected
-            ? `Antigravity CDP 已連線 (Port ${data.cdp.port} · ${data.cdp.attachedWindows} 視窗)`
-            : 'Antigravity CDP 尚未連線（請修補捷徑後重開）';
+          latestVersion = data.version || '2.2.0';
+          document.getElementById('ver-pill').textContent = `v${latestVersion}`;
+          const dotAgy = document.getElementById('dot-agy');
+          const txtAgy = document.getElementById('txt-agy');
+          if (dotAgy) dotAgy.className = `status-dot ${data.cdp?.connected ? 'pass' : 'warn'}`;
+          if (txtAgy) txtAgy.textContent = data.cdp?.connected ? 'Antigravity · 已掛載' : 'Antigravity · 待重開';
           if (data.settings) renderSettings(data.settings);
+          renderUpdateCheck();
         } catch {}
       }
 
       void loadState();
+      void loadTargets();
+      void checkUpdates(true);
+      void pollUpdateStatus();
       setInterval(() => {
         void loadState();
         if (activeTab === 'targets') void loadTargets();

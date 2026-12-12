@@ -47,7 +47,7 @@ import {
   selectAllowCursorOverlays,
 } from '../sidecars/control-panel/lib/chrome-allow.mjs';
 import { startControlPanelSidecar } from '../sidecars/control-panel/main.mjs';
-import { runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
+import { checkPluginUpdate, runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
 import { buildReleasePackage, collectReleaseFiles, sha256Hex } from '../scripts/build-release.mjs';
 
 function getFreePort() {
@@ -874,6 +874,16 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
     assert.equal(body.ok, true);
     assert.equal(body.settings.glowColor, '#A78BFA');
     assert.equal(body.settings.glowHoldSec, 5);
+
+    // 查詢非同步更新初始狀態
+    const updRes = await fetch(`http://127.0.0.1:${port}/api/update/status`, {
+      headers: { 'x-sidecar-token': token },
+    });
+    assert.equal(updRes.status, 200);
+    const updBody = await updRes.json();
+    assert.equal(updBody.ok, true);
+    assert.equal(updBody.status.running, false);
+    assert.equal(updBody.status.stage, 'idle');
   } finally {
     sidecar.shutdown();
     rmSync(dir, { recursive: true, force: true });
@@ -883,9 +893,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.4' });
-    assert.equal(res.version, '2.1.4');
-    assert.equal(res.zipName, 'computer-use-v2.1.4.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.2.0' });
+    assert.equal(res.version, '2.2.0');
+    assert.equal(res.zipName, 'computer-use-v2.2.0.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 
@@ -958,4 +968,36 @@ test('readLocalMainBundle reads /main.js over http with ETag support and rejects
   await assert.rejects(() => readLocalMainBundle('http://127.0.0.1'), /僅支援本機 Antigravity 介面/);
   await assert.rejects(() => readLocalMainBundle('https://example.com'), /僅支援本機 Antigravity 介面/);
   await assert.rejects(() => readLocalMainBundle('not-a-url'), /僅支援本機 Antigravity 介面/);
+});
+
+test('checkPluginUpdate compares local and remote manifest versions cleanly', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-upd-check-'));
+  try {
+    writeFileSync(join(dir, 'plugin.json'), JSON.stringify({ name: 'computer-use', version: '2.1.4' }));
+
+    const newer = await checkPluginUpdate({
+      pluginRoot: dir,
+      fetchImpl: async () => ({ ok: true, json: async () => ({ version: '2.2.0' }) }),
+    });
+    assert.equal(newer.ok, true);
+    assert.equal(newer.currentVersion, '2.1.4');
+    assert.equal(newer.latestVersion, '2.2.0');
+    assert.equal(newer.hasUpdate, true);
+
+    const same = await checkPluginUpdate({
+      pluginRoot: dir,
+      fetchImpl: async () => ({ ok: true, json: async () => ({ version: '2.1.4' }) }),
+    });
+    assert.equal(same.hasUpdate, false);
+
+    const offline = await checkPluginUpdate({
+      pluginRoot: dir,
+      fetchImpl: async () => { throw new Error('offline'); },
+    });
+    assert.equal(offline.ok, true);
+    assert.equal(offline.hasUpdate, false);
+    assert.match(offline.error, /offline/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

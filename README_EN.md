@@ -158,7 +158,7 @@ Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `set
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.1.4)
+├── plugin.json                         # Plugin manifest & version (v2.2.0)
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # High-DPI glow border, 60 FPS tab guard, hot-reload settings & ID self-healing
@@ -181,6 +181,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.2.0**: Redesigned both the left `/computer-use` page and right Sidecar panel to match Antigravity 2.40's native pill & card UI (Live Targets default on the right, Appearance default on the left), adding a Windows 11 live preview card, per-window flash locate, async update check & progress bar, Undo on reset, and full WCAG 2.2 keyboard/ARIA support; also fixed the 4-corner solid square glow artifact via exact rounded-rectangle SDF (`_corner_d_from_outer`).
 - **v2.1.4**: Compatible with Antigravity v2.40.0 serving its local UI over `http://127.0.0.1:<port>` (`isLoopbackHubUrl` / `readLocalMainBundle`), added a host-app probe guard in `attachTarget` so unrelated local dev servers are skipped, and set an explicit `lastError` when no window matches.
 - **v2.1.3**: Restored `@` Browse menu registration for Antigravity v2.39.0 (`__agyScopeOriginals` / `dynamicContextCategories`) and prevented the `agy-chrome-allow` virtual cursor from leaking to the topmost layer (watches embedded Chrome dialogs before inspection, rejects minimized fallback HWNDs, guards `WS_EX_TOPMOST` Z-order inserts, lowers `idle_hide_ms` to `350 ms`, and disables the session cursor right after Allow clicks).
 - **v2.1.2**: The background Allow click matches Chromium's official dialog title and button text, so it no longer depends on screen size or coordinates. Dialogs on other screens are included; an unknown language is left alone. A clean git install restarts only the sidecar and MCP after runtime files update. Settings add a cursor color that follows the Antigravity accent, and an automatic border color that follows the cursor.

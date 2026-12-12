@@ -15,7 +15,7 @@ import {
   writeRuntimeState,
 } from './settings.mjs';
 import { listLiveTargets, listMaterializedTargets, materializeTargetFile, readChromeCdpEndpoint } from './targets.mjs';
-import { PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './doctor.mjs';
+import { checkPluginUpdate, createUpdateManager, PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './doctor.mjs';
 import { connectCdpWebSocket } from './cdp-client.mjs';
 import { getManualLaunchCommand, patchAntigravityShortcuts } from './launcher.mjs';
 
@@ -190,6 +190,7 @@ export function startCdpNativeHost({
   getPanelUrl = () => '',
   env = process.env,
   chromeDiscovery,
+  updateManager = createUpdateManager(),
 } = {}) {
   const version = readPluginVersion();
   const discoverNames = createSymbolCache(dataDir);
@@ -279,6 +280,12 @@ export function startCdpNativeHost({
         reply = { ok: true, data: await runHealthChecks({ env, chromeDiscovery, cdpConnected: clients.size > 0 }) };
       } else if (req.method === 'launcher.patch') {
         reply = { ok: true, data: await patchAntigravityShortcuts({ env, dataDir }) };
+      } else if (req.method === 'update.check') {
+        reply = { ok: true, data: await checkPluginUpdate() };
+      } else if (req.method === 'update.start') {
+        reply = { ok: true, data: updateManager.start({ upgradeDriver: Boolean(req.upgradeDriver) }) };
+      } else if (req.method === 'update.status') {
+        reply = { ok: true, data: updateManager.getStatus() };
       } else if (req.method === 'update.run') {
         reply = { ok: true, data: runPluginUpdate({ upgradeDriver: Boolean(req.upgradeDriver) }) };
       } else {

@@ -12,7 +12,7 @@ import { getManualLaunchCommand, patchAntigravityShortcuts } from './lib/launche
 import { listLiveTargets, readChromeCdpEndpoint } from './lib/targets.mjs';
 import { createChromeTabDiscovery } from './lib/chrome-discovery.mjs';
 import { startRemoteDebuggingApproval } from './lib/chrome-allow.mjs';
-import { PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './lib/doctor.mjs';
+import { checkPluginUpdate, createUpdateManager, PLUGIN_ROOT, runHealthChecks } from './lib/doctor.mjs';
 import { startCdpNativeHost } from './lib/cdp-host.mjs';
 
 const THIS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -80,6 +80,7 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
   const cleanToken = String(env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '').trim();
   const preloadJs = loadPreloadJs(env);
   const settingsStore = createSettingsStore({ dataDir });
+  const updateManager = createUpdateManager();
   const chromeDiscovery = createChromeTabDiscovery({
     approve: env.CUA_AUTO_ALLOW_DEBUGGING === '0'
       ? undefined
@@ -104,6 +105,7 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
     getPanelUrl,
     env,
     chromeDiscovery,
+    updateManager,
   });
 
   const authorized = (req, url) => {
@@ -180,10 +182,18 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
           sendJson(res, 200, { ok: result.ok, result, manualCommand: getManualLaunchCommand({ env }) });
           return;
         }
+        if (req.method === 'GET' && url.pathname === '/api/update/check') {
+          sendJson(res, 200, await checkPluginUpdate());
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/update/status') {
+          sendJson(res, 200, { ok: true, status: updateManager.getStatus() });
+          return;
+        }
         if (req.method === 'POST' && url.pathname === '/api/update') {
           const body = await readJsonBody(req);
-          const result = runPluginUpdate({ upgradeDriver: Boolean(body.upgradeDriver) });
-          sendJson(res, 200, { ok: result.ok, result });
+          const status = updateManager.start({ upgradeDriver: Boolean(body.upgradeDriver) });
+          sendJson(res, 200, { ok: true, status });
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/targets') {

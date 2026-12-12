@@ -1,8 +1,8 @@
 // Computer Use 環境健檢與更新控制模組：將 doctor.ps1 檢查項目結構化為 JSON API，
 // 並支援從設定面板觸發外掛更新與 cua-driver 升級。
 
-import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -164,6 +164,206 @@ export async function runHealthChecks({ env = process.env, home = homedir(), cdp
     checkedAt: Date.now(),
     summary: { total: checks.length, fail: failCount, warn: warnCount, pass: checks.length - failCount - warnCount },
     checks,
+  };
+}
+
+function compareVersions(a, b) {
+  const parse = v => String(v || '').trim().replace(/^v/i, '').split('.').map(n => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+function readLocalManifestVersion(pluginRoot = PLUGIN_ROOT) {
+  try {
+    const raw = readFileSync(join(pluginRoot, 'plugin.json'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    return String(JSON.parse(raw).version || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export async function checkPluginUpdate({ branch = 'main', pluginRoot = PLUGIN_ROOT, fetchImpl = fetch } = {}) {
+  const currentVersion = readLocalManifestVersion(pluginRoot);
+  const headRes = runCmd('git', ['-C', pluginRoot, 'rev-parse', '--short', 'HEAD'], 3000);
+  const statusRes = runCmd('git', ['-C', pluginRoot, 'status', '--porcelain'], 3000);
+  const currentCommit = headRes.ok ? headRes.stdout : '';
+  const dirty = statusRes.ok ? Boolean(statusRes.stdout) : false;
+
+  let latestVersion = '';
+  let error = '';
+  try {
+    const url = `https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/${encodeURIComponent(branch)}/plugin.json`;
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(4000) });
+    if (!res?.ok) {
+      error = `無法取得遠端版本 (HTTP ${res?.status || 'error'})`;
+    } else {
+      const remoteManifest = await res.json();
+      latestVersion = String(remoteManifest?.version || '').trim();
+      if (!latestVersion) error = '遠端 plugin.json 缺少版本資訊';
+    }
+  } catch (err) {
+    error = err?.message || '無法連線至 GitHub 檢查版本';
+  }
+
+  const hasUpdate = Boolean(latestVersion && currentVersion && compareVersions(latestVersion, currentVersion) > 0);
+  return {
+    ok: true,
+    checkedAt: Date.now(),
+    currentVersion,
+    latestVersion,
+    currentCommit,
+    dirty,
+    hasUpdate,
+    error,
+  };
+}
+
+export function createUpdateManager({ pluginRoot = PLUGIN_ROOT } = {}) {
+  const buildSteps = upgradeDriver => [
+    { id: 'check', label: '檢查本機 Git 工作區', status: 'pending' },
+    { id: 'fetch', label: '從 GitHub 拉取最新程式碼', status: 'pending' },
+    ...(upgradeDriver ? [{ id: 'driver', label: '升級 cua-driver 核心', status: 'pending' }] : []),
+    { id: 'verify', label: '執行環境健檢驗證', status: 'pending' },
+    { id: 'done', label: '完成更新', status: 'pending' },
+  ];
+
+  let state = {
+    running: false,
+    ok: null,
+    upgradeDriver: false,
+    stage: 'idle',
+    stageLabel: '尚未執行更新',
+    percent: 0,
+    startedAt: 0,
+    finishedAt: 0,
+    needsRestart: false,
+    output: '',
+    error: '',
+    steps: buildSteps(false),
+  };
+
+  const setActiveStep = (activeId, percent, stageLabel) => {
+    state.stage = activeId;
+    state.percent = percent;
+    state.stageLabel = stageLabel;
+    let passedActive = false;
+    state.steps = state.steps.map(step => {
+      if (step.id === activeId) {
+        passedActive = true;
+        return { ...step, status: 'active' };
+      }
+      return { ...step, status: passedActive ? 'pending' : 'done' };
+    });
+  };
+
+  const parseProgress = text => {
+    if (!state.running) return;
+    if (/Antigravity Computer Use Doctor/i.test(text)) {
+      setActiveStep('verify', 85, '正在執行環境健檢驗證…');
+    } else if (state.upgradeDriver && /Upgrading cua-driver/i.test(text)) {
+      setActiveStep('driver', 65, '正在下載並升級 cua-driver…');
+    } else if (/Fetching latest updates|Incoming commits|Current revision/i.test(text)) {
+      setActiveStep('fetch', 40, '正在從 GitHub 同步更新…');
+    }
+  };
+
+  const snapshot = () => ({
+    ...state,
+    steps: state.steps.map(s => ({ ...s })),
+  });
+
+  return {
+    start({ upgradeDriver = false } = {}) {
+      if (state.running) return snapshot();
+      const scriptPath = join(pluginRoot, 'scripts', 'update.ps1');
+      const withDriver = Boolean(upgradeDriver);
+      state = {
+        running: true,
+        ok: null,
+        upgradeDriver: withDriver,
+        stage: 'check',
+        stageLabel: '正在檢查本機 Git 工作區…',
+        percent: 15,
+        startedAt: Date.now(),
+        finishedAt: 0,
+        needsRestart: false,
+        output: '',
+        error: '',
+        steps: buildSteps(withDriver),
+      };
+      setActiveStep('check', 15, '正在檢查本機 Git 工作區…');
+
+      if (!existsSync(scriptPath)) {
+        state.running = false;
+        state.ok = false;
+        state.finishedAt = Date.now();
+        state.error = '找不到 scripts/update.ps1';
+        state.output = state.error;
+        state.stageLabel = '找不到更新腳本';
+        state.steps = state.steps.map((s, i) => ({ ...s, status: i === 0 ? 'error' : 'pending' }));
+        return snapshot();
+      }
+
+      const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath];
+      if (withDriver) args.push('-UpgradeDriver');
+
+      const child = spawn('powershell.exe', args, {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      const appendChunk = chunk => {
+        const text = String(chunk || '');
+        if (!text) return;
+        state.output = (state.output + text).slice(-16000);
+        parseProgress(state.output);
+      };
+
+      child.stdout?.on('data', appendChunk);
+      child.stderr?.on('data', appendChunk);
+
+      child.on('error', err => {
+        state.running = false;
+        state.ok = false;
+        state.finishedAt = Date.now();
+        state.error = err?.message || '更新程序啟動失敗';
+        state.output = [state.output, state.error].filter(Boolean).join('\n').trim();
+        state.stageLabel = '更新啟動失敗';
+        state.steps = state.steps.map(s => (s.status === 'active' ? { ...s, status: 'error' } : s));
+      });
+
+      child.on('close', code => {
+        state.running = false;
+        state.finishedAt = Date.now();
+        const trimmed = state.output.trim();
+        if (code === 0) {
+          state.ok = true;
+          state.stage = 'done';
+          state.percent = 100;
+          state.needsRestart = /Updated successfully|Upgrading cua-driver/i.test(trimmed);
+          state.stageLabel = state.needsRestart ? '更新完成（建議重開 Antigravity 載入新版）' : '已是最新版本，檢查完成';
+          state.output = trimmed || state.stageLabel;
+          state.steps = state.steps.map(s => ({ ...s, status: 'done' }));
+        } else {
+          state.ok = false;
+          state.output = trimmed || `更新失敗 (exit ${code})`;
+          state.error = state.output.split(/\r?\n/).filter(Boolean).pop() || '更新失敗';
+          state.stageLabel = '更新過程中發生錯誤';
+          state.steps = state.steps.map(s => (s.status === 'active' ? { ...s, status: 'error' } : s));
+        }
+      });
+
+      return snapshot();
+    },
+    getStatus() {
+      return snapshot();
+    },
   };
 }
 

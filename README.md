@@ -158,7 +158,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.1.4)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.2.0)
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # 高 DPI 圓角霓虹外框、60 FPS 防漏守衛、設定熱載入與 ID 自癒代理
@@ -193,6 +193,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.2.0**：左右面板全面重構為 Antigravity 2.40 原生膠囊與卡片設計系統（右側預設「即時目標」、左側預設「外觀與行為」），新增 Windows 11 預覽舞台、桌面視窗「閃一下」定位、非同步更新檢查與階段進度條、設定復原（Undo）及完整鍵盤無障礙支援；並修復視窗四角光暈實心方塊問題（`_corner_d_from_outer` SDF）。
 - **v2.1.4**：相容 Antigravity v2.40.0 本機 `http://127.0.0.1:<port>` 介面（`isLoopbackHubUrl` / `readLocalMainBundle`），補上 `attachTarget` 宿主頁面檢查以免誤注入本機開發伺服器，並於無可用視窗時回報明確 `lastError`。
 - **v2.1.3**：相容 Antigravity v2.39.0 的 `@` Browse 清單註冊（`__agyScopeOriginals` / `dynamicContextCategories`），並徹底修復背景點「允許」時虛擬游標浮回最頂層的問題（覆蓋內嵌對話框、過濾最小化 Chrome 回退視窗、`WS_EX_TOPMOST` 插入防護、將 `idle_hide_ms` 縮為 `350 ms` 並於點擊後停用該工作階段游標）。
 - **v2.1.2**：背景點「允許」改對 Chromium 官方的完整標題與按鈕文字，不再看螢幕尺寸或座標；其他螢幕上的對話框也會點，不認識的語言不點。git 安裝且工作區乾淨時，更新到執行檔會在閒置後只重啟 sidecar 與 MCP。設定新增「游標顏色」，自動跟 Antigravity 強調色，邊框的自動跟著游標。

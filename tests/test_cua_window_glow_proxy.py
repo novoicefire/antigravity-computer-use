@@ -336,6 +336,30 @@ class TestCoreProxyLogic(IsolatedProxyTestCase):
         with mock.patch.dict(os.environ, {"CUA_AUTO_UPDATE": "true"}, clear=False):
             self.assertEqual(proxy_mod.run_safe_auto_update(self._tmpdir.name, force=True)["status"], "not_git")
 
+class TestWindowGlowGeometry(unittest.TestCase):
+    def test_glow_corner_sdf_leaves_interior_transparent(self) -> None:
+        overlay_cls = proxy_mod.WindowGlowOverlay
+        outer_g, core_t, inner_g, corner_r, total_pad = overlay_cls._scaled_metrics(96)
+        corner_box = total_pad + corner_r
+        rgb = (0x4C, 0xCC, 0xE0)
+
+        # 外側邊角 (0, 0) 位於外光暈範圍之外，應完全透明
+        d_outer = overlay_cls._corner_d_from_outer(0, 0, outer_g, corner_r)
+        self.assertLess(d_outer, 0.0)
+        self.assertEqual(overlay_cls._premul_pixel_bytes(d_outer, rgb, outer_g, core_t, inner_g), b"\x00\x00\x00\x00")
+
+        # 視窗邊緣接縫 (corner_box - 1, outer_g) 應正好落在外框亮芯 (d_from_outer == outer_g, alpha == 255)
+        d_edge = overlay_cls._corner_d_from_outer(corner_box - 1, outer_g, outer_g, corner_r)
+        self.assertAlmostEqual(d_edge, float(outer_g), places=6)
+        edge_px = overlay_cls._premul_pixel_bytes(d_edge, rgb, outer_g, core_t, inner_g)
+        self.assertEqual(edge_px[3], 255)
+
+        # 內角區域不可出現實心方塊：必須超出 total_pad 且完全透明
+        for cx, cy in [(total_pad, total_pad), (corner_box - 1, corner_box - 1)]:
+            d_in = overlay_cls._corner_d_from_outer(cx, cy, outer_g, corner_r)
+            self.assertGreaterEqual(d_in, float(total_pad))
+            self.assertEqual(overlay_cls._premul_pixel_bytes(d_in, rgb, outer_g, core_t, inner_g), b"\x00\x00\x00\x00")
+
 
 if __name__ == "__main__":
     unittest.main()

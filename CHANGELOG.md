@@ -3,6 +3,38 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.2.0] - 2026-12-12
+
+### 新增與改進
+
+- **Antigravity 2.40 原生 NUX 介面全面重構**（左側 `/computer-use` 中央頁面與右側 `panel.html` Sidecar 面板同步升級）：
+  - 所有按鈕、分段分頁器、搜尋框、數字輸入框、狀態徽章與正圓色票改為 `9999px` 全圓角膠囊語彙；卡片統一 `16px`、預覽與日誌框 `12px`，直接採用 `--card`、`--card-border`、`--secondary`、`--success` / `--warning` / `--error` 與 `--nux-focus-ring` 等原生語意變數。
+  - 補齊 `:focus-visible` 焦點環、分頁 `role="tablist"` / `role="tab"` 鍵盤方向鍵切換、可鍵盤操作之 `<button>` 目標列、`@media (hover: hover)`、`@media (prefers-reduced-motion: no-preference)` 與 `overscroll-behavior: contain`。
+- **依使用情境重新設計功能與資訊架構**：
+  - 右側 Sidecar 預設進入「**即時目標**」、左側寬頁預設進入「**外觀與行為**」；頂部常駐 **Antigravity / Chrome / 版本** 三狀態膠囊列。
+  - 新增 **Windows 11 風格即時預覽舞台**（右上角 `─ □ ✕` 與即時光暈／游標配色呈現），並把低頻進階選項收合進 `<details>` 折疊區；「還原預設值」新增 6 秒 Toast **復原（Undo）** 功能。
+  - 「即時目標」新增 `全部 / Chrome / 視窗` 篩選膠囊、搜尋清除按鈕、Chrome 偵錯網址一鍵複製與連線進度條，以及桌面視窗獨立 **「閃一下」（`hwnd` 定位）** 按鈕。
+  - `doctor.mjs` 新增 `checkPluginUpdate` 與非同步 `createUpdateManager`（`spawn` 串流輸出為階段進度條、步驟清單與可複製日誌）；更新按鈕依版本狀態顯示，健檢項目依問題優先排序並提供就地修復按鈕（含待授權時直接「連線 Chrome」）。
+
+### 修正
+
+- 徹底修復視窗圓角霓虹光暈在四個角落產生實心藍色方塊的問題：於 `cua_window_glow_proxy.py` 新增精確圓角矩形有符號距離函式 `WindowGlowOverlay._corner_d_from_outer`，確保內角超出羽化半徑區域完全透明，並於 `tests/test_cua_window_glow_proxy.py` 補齊單元測試。
+
+### Added & Improved
+
+- **Full Antigravity 2.40 Native NUX Redesign** across both the left `/computer-use` page and right Sidecar `panel.html`:
+  - Adopted Antigravity's `9999px` pill geometry for buttons, segmented tabs, inputs, badges, and circular color swatches, paired with `16px` cards, `12px` preview/log containers, and native CSS tokens (`--card`, `--card-border`, `--secondary`, `--success`/`--warning`/`--error`, `--nux-focus-ring`).
+  - Added full WCAG 2.2 accessibility: `:focus-visible` outlines, keyboard `ArrowLeft`/`ArrowRight`/`Home`/`End` tab switching, native `<button>` target rows, `@media (hover: hover)`, `@media (prefers-reduced-motion: no-preference)`, and `overscroll-behavior: contain`.
+- **Scenario-Driven UX & Features**:
+  - Right Sidecar defaults to **Live Targets**; left full page defaults to **Appearance & Behavior**; persistent 3-pill status strip across all tabs.
+  - Added a Windows 11-style live glow & cursor preview card, collapsible advanced settings `<details>`, and 6-second **Undo** toast on settings reset.
+  - Added target category filters, search clear button, Chrome remote-debugging URL copy & connecting progress bar, and per-window **Flash (`hwnd`)** locate buttons.
+  - Added `checkPluginUpdate` and non-blocking async `createUpdateManager` in `doctor.mjs` (streaming stdout/stderr into step progress bars & collapsible copyable logs), state-driven update actions, and problem-first diagnostics with inline quick fixes.
+
+### Fixed
+
+- Fixed solid square artifacts appearing in the four corners of the window glow overlay by replacing clamped corner distances with an exact rounded-rectangle SDF (`WindowGlowOverlay._corner_d_from_outer`) in `cua_window_glow_proxy.py`, covered by new unit tests in `tests/test_cua_window_glow_proxy.py`.
+
 ## [2.1.4] - 2026-12-12
 
 ### 修正

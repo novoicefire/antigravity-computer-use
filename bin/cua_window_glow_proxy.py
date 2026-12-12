@@ -1031,6 +1031,15 @@ class WindowGlowOverlay:
         return (outer_g, core_t, inner_g, corner_r, outer_g + core_t + inner_g)
 
     @staticmethod
+    def _corner_d_from_outer(cx: int, cy: int, outer_g: int, corner_r: int) -> float:
+        arc_center = float(outer_g + corner_r)
+        ux = arc_center - float(cx)
+        uy = arc_center - float(cy)
+        # 精確圓角矩形有符號距離（> 0 位於視窗外、0 位於視窗邊緣、< 0 位於視窗內）
+        sd = math.hypot(max(ux, 0.0), max(uy, 0.0)) + min(max(ux, uy), 0.0) - float(corner_r)
+        return float(outer_g) - sd
+
+    @staticmethod
     def _premul_pixel_bytes(
         d_from_outer: float,
         rgb: tuple[int, int, int],
@@ -1136,15 +1145,10 @@ class WindowGlowOverlay:
                 off = y * stride
                 raw[off : off + stride] = mid_row_bytes
 
-        # 圓角幾何：以視窗外框圓角半徑 corner_r 為基準，向內延伸 core_t + inner_g、向外延伸 outer_g
-        arc_center = float(outer_g + corner_r)
+        # 圓角幾何：使用精確圓角矩形有符號距離場，確保內角超出羽化半徑處完全透明，不產生實心方塊
         for cy in range(min(corner_box, height // 2)):
             for cx in range(min(corner_box, width // 2)):
-                dx = max(0.0, arc_center - 0.5 - float(cx))
-                dy = max(0.0, arc_center - 0.5 - float(cy))
-                dist_from_arc_center = math.hypot(dx, dy)
-                # dist_from_arc_center == corner_r 時正好落在視窗邊緣 (d_from_outer == outer_g)
-                d_from_outer = float(outer_g) + (float(corner_r) - dist_from_arc_center)
+                d_from_outer = self._corner_d_from_outer(cx, cy, outer_g, corner_r)
                 if 0.0 <= d_from_outer < float(total_pad):
                     p4 = self._premul_pixel_bytes(d_from_outer, rgb, outer_g, core_t, inner_g)
                     tl_off = cy * stride + cx * 4
