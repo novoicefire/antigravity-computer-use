@@ -1,11 +1,12 @@
-<!-- Computer Use 統一 Sidecar 設定與控制台面板（Antigravity 原生膠囊與卡片語彙）：預設開啟即時目標台，整合光暈預覽、視窗定位與非同步更新進度 -->
+<!-- Computer Use 統一 Sidecar 設定與控制台面板（Antigravity 原生膠囊與卡片語彙）：支援繁體中文／English 即時切換、即時目標定位與非同步更新進度 -->
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Computer Use</title>
   <script src="/preload.js"></script>
+  <script src="/i18n.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -78,6 +79,12 @@
       letter-spacing: -0.015em;
       min-width: 0;
     }
+    .brand-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
     .ver-pill {
       font-size: 11px;
       color: var(--cu-muted);
@@ -87,6 +94,48 @@
       padding: 2px 8px;
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
+    }
+    .lang-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--cu-muted);
+      background: var(--cu-card);
+      border: 1px solid var(--cu-card-bd);
+      border-radius: 9999px;
+      min-height: 22px;
+      padding: 1px 8px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 140ms var(--cu-ease), color 140ms var(--cu-ease);
+    }
+    .lang-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9999px;
+      background: var(--bg);
+      border: 1px solid var(--cu-card-bd);
+      align-self: flex-start;
+    }
+    .lang-opt {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--cu-muted);
+      font-size: 11.5px;
+      font-weight: 500;
+      min-height: 24px;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 140ms var(--cu-ease), color 140ms var(--cu-ease);
+    }
+    .lang-opt[aria-pressed="true"] {
+      background: var(--cu-sec);
+      color: var(--fg);
+      border-color: var(--cu-card-bd);
     }
     .tabs {
       display: grid;
@@ -638,6 +687,8 @@
 
     @media (hover: hover) {
       .tab-btn:hover { color: var(--fg); }
+      .lang-pill:hover { color: var(--fg); background: var(--cu-sec); }
+      .lang-opt:hover { color: var(--fg); }
       .status-pill:hover { background: var(--cu-sec); }
       .btn:not(:disabled):hover { filter: brightness(1.08); }
       .btn-ghost:not(:disabled):hover { background: var(--cu-sec); filter: none; }
@@ -648,6 +699,7 @@
     @media (prefers-reduced-motion: no-preference) {
       .btn:not(:disabled):active,
       .status-pill:active,
+      .lang-pill:active,
       .tab-btn:active { transform: scale(0.96); }
       @keyframes slide-indeterminate {
         0% { transform: translateX(-100%); }
@@ -665,17 +717,20 @@
       <div class="brand">
         <span>Computer Use</span>
       </div>
-      <span id="ver-pill" class="ver-pill">v2.2.0</span>
+      <div class="brand-meta">
+        <span id="ver-pill" class="ver-pill">v2.3.0</span>
+        <button id="btn-lang-quick" class="lang-pill" type="button" title="Switch language (English / 繁體中文)" aria-label="Switch language (English / 繁體中文)">繁中</button>
+      </div>
     </div>
-    <div class="tabs" role="tablist" aria-label="Computer Use 功能分頁">
-      <button class="tab-btn active" role="tab" id="tab-targets" aria-selected="true" aria-controls="pane-targets" tabindex="0" data-tab="targets" type="button">即時目標</button>
-      <button class="tab-btn" role="tab" id="tab-settings" aria-selected="false" aria-controls="pane-settings" tabindex="-1" data-tab="settings" type="button">外觀</button>
-      <button class="tab-btn" role="tab" id="tab-doctor" aria-selected="false" aria-controls="pane-doctor" tabindex="-1" data-tab="doctor" type="button">系統</button>
+    <div class="tabs" role="tablist" data-i18n-aria-label="tabs.aria" aria-label="Computer Use Sections">
+      <button class="tab-btn active" role="tab" id="tab-targets" aria-selected="true" aria-controls="pane-targets" tabindex="0" data-tab="targets" data-i18n="tab.short.targets" type="button">Targets</button>
+      <button class="tab-btn" role="tab" id="tab-settings" aria-selected="false" aria-controls="pane-settings" tabindex="-1" data-tab="settings" data-i18n="tab.short.settings" type="button">Style</button>
+      <button class="tab-btn" role="tab" id="tab-doctor" aria-selected="false" aria-controls="pane-doctor" tabindex="-1" data-tab="doctor" data-i18n="tab.short.doctor" type="button">System</button>
     </div>
     <div class="status-strip">
-      <button id="pill-agy" class="status-pill" type="button"><span id="dot-agy" class="status-dot warn" aria-hidden="true"></span><span id="txt-agy">Antigravity · 檢查中</span></button>
-      <button id="pill-chrome" class="status-pill" type="button"><span id="dot-chrome" class="status-dot warn" aria-hidden="true"></span><span id="txt-chrome">Chrome · 檢查中</span></button>
-      <button id="pill-ver" class="status-pill" type="button"><span id="dot-ver" class="status-dot pass" aria-hidden="true"></span><span id="txt-ver">版本 · 檢查中</span></button>
+      <button id="pill-agy" class="status-pill" type="button"><span id="dot-agy" class="status-dot warn" aria-hidden="true"></span><span id="txt-agy">Antigravity · Checking</span></button>
+      <button id="pill-chrome" class="status-pill" type="button"><span id="dot-chrome" class="status-dot warn" aria-hidden="true"></span><span id="txt-chrome">Chrome · Checking</span></button>
+      <button id="pill-ver" class="status-pill" type="button"><span id="dot-ver" class="status-dot pass" aria-hidden="true"></span><span id="txt-ver">Version · Checking</span></button>
     </div>
   </div>
 
@@ -684,39 +739,39 @@
     <div id="pane-targets" class="pane active" role="tabpanel" aria-labelledby="tab-targets">
       <div class="search-bar">
         <div class="search-box">
-          <input id="target-search" type="text" aria-label="搜尋 Chrome 分頁或桌面視窗" placeholder="搜尋 Chrome 分頁或視窗…" />
-          <button id="btn-clear-search" class="search-clear" type="button" aria-label="清除搜尋" hidden>×</button>
+          <input id="target-search" type="text" data-i18n-aria-label="targets.searchAria" data-i18n-placeholder="targets.shortSearchPlaceholder" aria-label="Search Chrome tabs or Windows apps" placeholder="Search Chrome tabs or windows..." />
+          <button id="btn-clear-search" class="search-clear" type="button" data-i18n-aria-label="targets.clearSearchAria" aria-label="Clear search" hidden>×</button>
         </div>
-        <button id="btn-refresh-targets" class="btn" type="button">重整</button>
+        <button id="btn-refresh-targets" class="btn" type="button" data-i18n="targets.shortRefreshBtn">Refresh</button>
       </div>
-      <div class="filter-row" role="group" aria-label="目標類型篩選">
-        <button class="filter-pill" type="button" data-filter="all" aria-pressed="true">全部</button>
+      <div class="filter-row" role="group" data-i18n-aria-label="targets.filterAria" aria-label="Filter target types">
+        <button class="filter-pill" type="button" data-filter="all" aria-pressed="true">All</button>
         <button class="filter-pill" type="button" data-filter="tabs" aria-pressed="false">Chrome</button>
-        <button class="filter-pill" type="button" data-filter="wins" aria-pressed="false">視窗</button>
+        <button class="filter-pill" type="button" data-filter="wins" aria-pressed="false">Windows</button>
       </div>
 
       <div id="chrome-connection" class="card" hidden>
         <div class="row-col">
           <div>
-            <div id="chrome-connection-title" class="label">Chrome 連線</div>
+            <div id="chrome-connection-title" class="label">Chrome Connection</div>
             <div id="chrome-connection-detail" class="desc"></div>
           </div>
           <div id="chrome-connect-progress" class="progress-track" hidden><div class="progress-fill indeterminate"></div></div>
           <div class="btn-row">
-            <button id="btn-connect-chrome" class="btn btn-primary" type="button" hidden>連線 Chrome</button>
-            <button id="btn-copy-chrome-url" class="btn btn-primary" type="button" hidden>複製偵錯頁網址</button>
-            <button id="btn-recheck-chrome" class="btn" type="button">重新檢查</button>
+            <button id="btn-connect-chrome" class="btn btn-primary" type="button" data-i18n="chrome.btnConnect" hidden>Connect Chrome</button>
+            <button id="btn-copy-chrome-url" class="btn btn-primary" type="button" data-i18n="chrome.btnCopyUrl" hidden>Copy Debug URL</button>
+            <button id="btn-recheck-chrome" class="btn" type="button" data-i18n="chrome.btnRecheck">Recheck</button>
           </div>
         </div>
       </div>
 
       <div id="sec-tabs">
-        <div class="sec-head"><div class="section-title" id="tabs-heading">Chrome 分頁</div></div>
-        <div id="targets-tabs" class="card"><div class="row"><span class="desc">掃描中…</span></div></div>
+        <div class="sec-head"><div class="section-title" id="tabs-heading">Chrome Tabs</div></div>
+        <div id="targets-tabs" class="card"><div class="row"><span class="desc" data-i18n="targets.scanning">Scanning...</span></div></div>
       </div>
       <div id="sec-wins">
-        <div class="sec-head"><div class="section-title" id="wins-heading">Windows 桌面視窗</div></div>
-        <div id="targets-wins" class="card"><div class="row"><span class="desc">掃描中…</span></div></div>
+        <div class="sec-head"><div class="section-title" id="wins-heading">Windows Desktop Apps</div></div>
+        <div id="targets-wins" class="card"><div class="row"><span class="desc" data-i18n="targets.scanning">Scanning...</span></div></div>
       </div>
     </div>
 
@@ -725,168 +780,179 @@
       <div class="preview-stage">
         <div class="row" style="padding:0">
           <div class="label-box">
-            <div class="label">即時視覺預覽</div>
-            <div class="desc">呈現光暈外框與游標配色</div>
+            <div class="label" data-i18n="preview.shortTitle">Visual Preview</div>
+            <div class="desc" data-i18n="preview.shortDesc">Glow border and virtual cursor palette</div>
           </div>
-          <button id="btn-glow-preview" class="btn btn-sm" type="button">閃一下</button>
+          <button id="btn-glow-preview" class="btn btn-sm" type="button" data-i18n="preview.shortFlashBtn">Flash</button>
         </div>
         <div id="preview-window" class="preview-window">
           <div class="preview-bar">
-            <span class="desc" style="margin:0">目標視窗</span>
+            <span class="desc" style="margin:0" data-i18n="preview.shortWinTitle">Target Window</span>
             <div class="preview-win-controls" aria-hidden="true"><span>─</span><span>□</span><span>✕</span></div>
           </div>
           <div class="preview-tags">
-            <span class="preview-tag"><span id="preview-cursor-dot" class="preview-cursor-dot" aria-hidden="true"></span><span id="preview-cursor-txt">游標 自動</span></span>
-            <span id="preview-hold-txt" class="preview-tag">光暈 3.5 秒</span>
-            <span id="preview-cap-txt" class="preview-tag" hidden>截圖隱藏</span>
+            <span class="preview-tag"><span id="preview-cursor-dot" class="preview-cursor-dot" aria-hidden="true"></span><span id="preview-cursor-txt">Cursor Auto</span></span>
+            <span id="preview-hold-txt" class="preview-tag">Glow 3.5s</span>
+            <span id="preview-cap-txt" class="preview-tag" data-i18n="preview.shortCaptureHidden" hidden>Capture Hidden</span>
           </div>
         </div>
       </div>
 
       <div>
-        <div class="sec-head"><div class="section-title">視覺與游標</div></div>
+        <div class="sec-head"><div class="section-title" data-i18n="sec.visual">Visuals &amp; Cursor</div></div>
         <div class="card">
+          <div class="row-col">
+            <div class="label-box">
+              <div class="label" data-i18n="lang.settingTitle">Interface Language</div>
+              <div class="desc" data-i18n="lang.shortDesc">Auto detects system language (English / 繁中)</div>
+            </div>
+            <div class="lang-seg" id="lang-seg" role="group" data-i18n-aria-label="lang.settingTitle" aria-label="Interface Language">
+              <button class="lang-opt" data-lang="auto" type="button" aria-pressed="true" data-i18n="lang.short.auto">Auto</button>
+              <button class="lang-opt" data-lang="zh-TW" type="button" aria-pressed="false" data-i18n="lang.short.zhTW">繁中</button>
+              <button class="lang-opt" data-lang="en" type="button" aria-pressed="false" data-i18n="lang.short.en">EN</button>
+            </div>
+          </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">顯示視窗圓角螢光外框</div>
-              <div class="desc">背景操作目標時顯示識別邊框</div>
+              <div class="label" data-i18n="opt.glowEnabled.title">Show Rounded Window Glow Border</div>
+              <div class="desc" data-i18n="opt.glowEnabled.shortDesc">Show neon border on background target</div>
             </div>
-            <label class="switch"><input id="opt-glowEnabled" type="checkbox" aria-label="顯示視窗圓角螢光外框" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-glowEnabled" type="checkbox" data-i18n-aria-label="opt.glowEnabled.title" aria-label="Show Rounded Window Glow Border" /><span class="slider"></span></label>
           </div>
           <div class="row-col">
             <div class="label-box">
-              <div class="label">游標顏色</div>
-              <div class="desc">「自動」會跟隨 Antigravity 強調色</div>
+              <div class="label" data-i18n="opt.cursorColor.title">Cursor Color</div>
+              <div class="desc" data-i18n="opt.cursorColor.desc">Auto follows your Antigravity accent color</div>
             </div>
-            <div class="swatches" id="cursor-swatches" role="group" aria-label="游標顏色">
-              <button class="swatch-auto" data-color="auto" type="button">自動</button>
-              <button class="swatch-dot-btn" data-color="#4CCCE0" type="button" aria-label="游標顏色：青藍" title="青藍 (#4CCCE0)" style="background:#4CCCE0"></button>
-              <button class="swatch-dot-btn" data-color="#5EC0E8" type="button" aria-label="游標顏色：天藍" title="天藍 (#5EC0E8)" style="background:#5EC0E8"></button>
-              <button class="swatch-dot-btn" data-color="#34D399" type="button" aria-label="游標顏色：翠綠" title="翠綠 (#34D399)" style="background:#34D399"></button>
-              <button class="swatch-dot-btn" data-color="#A78BFA" type="button" aria-label="游標顏色：薰衣草" title="薰衣草 (#A78BFA)" style="background:#A78BFA"></button>
-              <button class="swatch-dot-btn" data-color="#F59E0B" type="button" aria-label="游標顏色：琥珀" title="琥珀 (#F59E0B)" style="background:#F59E0B"></button>
-              <input id="opt-cursorColorPicker" type="color" value="#4CCCE0" aria-label="自訂游標顏色" title="自訂顏色" />
+            <div class="swatches" id="cursor-swatches" role="group" data-i18n-aria-label="opt.cursorColor.title" aria-label="Cursor Color">
+              <button class="swatch-auto" data-color="auto" type="button" data-i18n="color.auto">Auto</button>
+              <button class="swatch-dot-btn" data-color="#4CCCE0" type="button" style="background:#4CCCE0"></button>
+              <button class="swatch-dot-btn" data-color="#5EC0E8" type="button" style="background:#5EC0E8"></button>
+              <button class="swatch-dot-btn" data-color="#34D399" type="button" style="background:#34D399"></button>
+              <button class="swatch-dot-btn" data-color="#A78BFA" type="button" style="background:#A78BFA"></button>
+              <button class="swatch-dot-btn" data-color="#F59E0B" type="button" style="background:#F59E0B"></button>
+              <input id="opt-cursorColorPicker" type="color" value="#4CCCE0" />
             </div>
           </div>
           <div class="row-col">
             <div class="label-box">
-              <div class="label">邊框顏色</div>
-              <div class="desc">「自動」會跟隨游標顏色</div>
+              <div class="label" data-i18n="opt.glowColor.title">Border Color</div>
+              <div class="desc" data-i18n="opt.glowColor.shortDesc">Auto follows your cursor color</div>
             </div>
-            <div class="swatches" id="color-swatches" role="group" aria-label="邊框顏色">
-              <button class="swatch-auto" data-color="auto" type="button">自動</button>
-              <button class="swatch-dot-btn" data-color="#4CCCE0" type="button" aria-label="邊框顏色：青藍" title="青藍 (#4CCCE0)" style="background:#4CCCE0"></button>
-              <button class="swatch-dot-btn" data-color="#5EC0E8" type="button" aria-label="邊框顏色：天藍" title="天藍 (#5EC0E8)" style="background:#5EC0E8"></button>
-              <button class="swatch-dot-btn" data-color="#34D399" type="button" aria-label="邊框顏色：翠綠" title="翠綠 (#34D399)" style="background:#34D399"></button>
-              <button class="swatch-dot-btn" data-color="#A78BFA" type="button" aria-label="邊框顏色：薰衣草" title="薰衣草 (#A78BFA)" style="background:#A78BFA"></button>
-              <button class="swatch-dot-btn" data-color="#F59E0B" type="button" aria-label="邊框顏色：琥珀" title="琥珀 (#F59E0B)" style="background:#F59E0B"></button>
-              <input id="opt-glowColorPicker" type="color" value="#4CCCE0" aria-label="自訂邊框顏色" title="自訂顏色" />
+            <div class="swatches" id="color-swatches" role="group" data-i18n-aria-label="opt.glowColor.title" aria-label="Border Color">
+              <button class="swatch-auto" data-color="auto" type="button" data-i18n="color.auto">Auto</button>
+              <button class="swatch-dot-btn" data-color="#4CCCE0" type="button" style="background:#4CCCE0"></button>
+              <button class="swatch-dot-btn" data-color="#5EC0E8" type="button" style="background:#5EC0E8"></button>
+              <button class="swatch-dot-btn" data-color="#34D399" type="button" style="background:#34D399"></button>
+              <button class="swatch-dot-btn" data-color="#A78BFA" type="button" style="background:#A78BFA"></button>
+              <button class="swatch-dot-btn" data-color="#F59E0B" type="button" style="background:#F59E0B"></button>
+              <input id="opt-glowColorPicker" type="color" value="#4CCCE0" />
             </div>
           </div>
           <div class="row-col">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <label for="opt-glowHoldSec" class="label">光暈停留秒數</label>
-              <span id="val-glowHoldSec" style="font-variant-numeric:tabular-nums;color:var(--cu-muted);font-size:12px">3.5 秒</span>
+              <label for="opt-glowHoldSec" class="label" data-i18n="opt.glowHoldSec.title">Glow Hold Duration</label>
+              <span id="val-glowHoldSec" style="font-variant-numeric:tabular-nums;color:var(--cu-muted);font-size:12px">3.5s</span>
             </div>
-            <input id="opt-glowHoldSec" type="range" min="0.5" max="12" step="0.5" value="3.5" aria-label="光暈停留秒數" />
+            <input id="opt-glowHoldSec" type="range" min="0.5" max="12" step="0.5" value="3.5" data-i18n-aria-label="opt.glowHoldSec.title" aria-label="Glow Hold Duration" />
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">截圖與錄影時隱藏疊層</div>
-              <div class="desc">擷取畫面時不拍入外框與游標</div>
+              <div class="label" data-i18n="opt.excludeFromCapture.shortTitle">Hide Overlays in Captures</div>
+              <div class="desc" data-i18n="opt.excludeFromCapture.shortDesc">Exclude glow &amp; cursor from screen captures</div>
             </div>
-            <label class="switch"><input id="opt-excludeFromCapture" type="checkbox" aria-label="截圖與錄影時隱藏疊層" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-excludeFromCapture" type="checkbox" data-i18n-aria-label="opt.excludeFromCapture.shortTitle" aria-label="Hide Overlays in Captures" /><span class="slider"></span></label>
           </div>
         </div>
       </div>
 
       <div>
-        <div class="sec-head"><div class="section-title">@ 選單</div></div>
+        <div class="sec-head"><div class="section-title" data-i18n="sec.shortMention">@ Menu</div></div>
         <div class="card">
           <div class="row">
             <div class="label-box">
-              <div class="label">聊天框 @ 選單顯示 Computer Use</div>
-              <div class="desc">輸入 @ 或 @cu: 快速挑選分頁與視窗</div>
+              <div class="label" data-i18n="opt.mentionMenuEnabled.shortTitle">Show Computer Use in @ Menu</div>
+              <div class="desc" data-i18n="opt.mentionMenuEnabled.shortDesc">Type @ or @cu: to pick tabs &amp; windows</div>
             </div>
-            <label class="switch"><input id="opt-mentionMenuEnabled" type="checkbox" aria-label="聊天框 @ 選單顯示 Computer Use" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-mentionMenuEnabled" type="checkbox" data-i18n-aria-label="opt.mentionMenuEnabled.shortTitle" aria-label="Show Computer Use in @ Menu" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">包含 Windows 桌面視窗</div>
-              <div class="desc">於 @ 選單同時列出桌面應用程式</div>
+              <div class="label" data-i18n="opt.mentionShowDesktopWindows.title">Include Windows Desktop Apps</div>
+              <div class="desc" data-i18n="opt.mentionShowDesktopWindows.shortDesc">Also list desktop windows in @ menu</div>
             </div>
-            <label class="switch"><input id="opt-mentionShowDesktopWindows" type="checkbox" aria-label="包含 Windows 桌面視窗" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-mentionShowDesktopWindows" type="checkbox" data-i18n-aria-label="opt.mentionShowDesktopWindows.title" aria-label="Include Windows Desktop Apps" /><span class="slider"></span></label>
           </div>
         </div>
       </div>
 
       <details class="details-card">
         <summary>
-          <span>進階設定與維護</span>
-          <span class="desc" style="margin:0">入口、回退、自動更新</span>
+          <span data-i18n="adv.shortSummary">Advanced Settings</span>
+          <span class="desc" style="margin:0" data-i18n="adv.shortSub">Sidebar, fallback, updates</span>
         </summary>
         <div>
           <div class="row">
             <div class="label-box">
-              <div class="label">左側導覽欄快捷入口</div>
-              <div class="desc">顯示左側欄「Computer Use」項目</div>
+              <div class="label" data-i18n="opt.sidebarEntryEnabled.shortTitle">Left Sidebar Shortcut</div>
+              <div class="desc" data-i18n="opt.sidebarEntryEnabled.shortDesc">Show Computer Use in navigation sidebar</div>
             </div>
-            <label class="switch"><input id="opt-sidebarEntryEnabled" type="checkbox" aria-label="左側導覽欄快捷入口" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-sidebarEntryEnabled" type="checkbox" data-i18n-aria-label="opt.sidebarEntryEnabled.shortTitle" aria-label="Left Sidebar Shortcut" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">無除錯埠時改回舊規則檔</div>
-              <div class="desc">停用原生注入時同步備援規則檔</div>
+              <div class="label" data-i18n="opt.legacyRulesFallback.shortTitle">Legacy Rules Fallback</div>
+              <div class="desc" data-i18n="opt.legacyRulesFallback.shortDesc">Sync fallback rules if debug port is off</div>
             </div>
-            <label class="switch"><input id="opt-legacyRulesFallback" type="checkbox" aria-label="無除錯埠時改回舊規則檔" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-legacyRulesFallback" type="checkbox" data-i18n-aria-label="opt.legacyRulesFallback.shortTitle" aria-label="Legacy Rules Fallback" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">啟動時自動修補除錯埠捷徑</div>
-              <div class="desc">確保捷徑含 --remote-debugging-port=0</div>
+              <div class="label" data-i18n="opt.autoPatchShortcut.shortTitle">Auto-Patch Shortcuts</div>
+              <div class="desc" data-i18n="opt.autoPatchShortcut.shortDesc">Keep --remote-debugging-port=0 on shortcuts</div>
             </div>
-            <label class="switch"><input id="opt-autoPatchShortcut" type="checkbox" aria-label="啟動時自動修補除錯埠捷徑" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-autoPatchShortcut" type="checkbox" data-i18n-aria-label="opt.autoPatchShortcut.shortTitle" aria-label="Auto-Patch Shortcuts" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <div class="label">背景自動更新</div>
-              <div class="desc">僅於乾淨的 main 分支自動拉取</div>
+              <div class="label" data-i18n="opt.autoUpdateEnabled.title">Silent Background Auto-Update</div>
+              <div class="desc" data-i18n="opt.autoUpdateEnabled.shortDesc">Auto-pull only on a clean main branch</div>
             </div>
-            <label class="switch"><input id="opt-autoUpdateEnabled" type="checkbox" aria-label="背景自動更新" /><span class="slider"></span></label>
+            <label class="switch"><input id="opt-autoUpdateEnabled" type="checkbox" data-i18n-aria-label="opt.autoUpdateEnabled.title" aria-label="Silent Background Auto-Update" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="label-box">
-              <label for="opt-autoUpdateIntervalHours" class="label">檢查間隔（小時）</label>
-              <div class="desc">設為 0 取消冷卻限制</div>
+              <label for="opt-autoUpdateIntervalHours" class="label" data-i18n="opt.autoUpdateIntervalHours.shortTitle">Check Interval (Hours)</label>
+              <div class="desc" data-i18n="opt.autoUpdateIntervalHours.shortDesc">Set 0 to disable cooldown</div>
             </div>
-            <input id="opt-autoUpdateIntervalHours" type="number" min="0" max="168" step="1" aria-label="檢查間隔（小時）" style="width:72px;text-align:center" />
+            <input id="opt-autoUpdateIntervalHours" type="number" min="0" max="168" step="1" data-i18n-aria-label="opt.autoUpdateIntervalHours.shortTitle" aria-label="Check Interval (Hours)" style="width:72px;text-align:center" />
           </div>
         </div>
       </details>
 
       <div class="btn-row" style="justify-content:flex-end">
-        <button id="btn-reset-settings" class="btn btn-ghost" type="button">還原預設值</button>
+        <button id="btn-reset-settings" class="btn btn-ghost" type="button" data-i18n="btn.reset">Reset Defaults</button>
       </div>
     </div>
 
     <!-- 分頁 3：系統與更新 -->
     <div id="pane-doctor" class="pane" role="tabpanel" aria-labelledby="tab-doctor">
       <div>
-        <div class="sec-head"><div class="section-title">版本與更新進度</div></div>
+        <div class="sec-head"><div class="section-title" data-i18n="update.shortSecTitle">Version &amp; Updates</div></div>
         <div class="card">
           <div class="row-col">
             <div>
-              <div id="update-title" class="label">正在檢查版本…</div>
-              <div id="update-desc" class="desc">從 GitHub 確認是否有新版本</div>
+              <div id="update-title" class="label" data-i18n="update.checkingTitle">Checking versions...</div>
+              <div id="update-desc" class="desc" data-i18n="update.checkingDesc">Checking GitHub for plugin &amp; driver updates</div>
             </div>
             <div class="btn-row">
-              <button id="btn-check-update" class="btn btn-ghost btn-sm" type="button">檢查更新</button>
-              <button id="btn-update-plugin" class="btn btn-sm" type="button" hidden>立即更新</button>
-              <button id="btn-upgrade-driver" class="btn btn-sm" type="button">升級驅動</button>
+              <button id="btn-check-update" class="btn btn-ghost btn-sm" type="button" data-i18n="update.btnCheck">Check Updates</button>
+              <button id="btn-update-plugin" class="btn btn-sm" type="button" hidden>Update</button>
+              <button id="btn-upgrade-driver" class="btn btn-sm" type="button" hidden>Upgrade Driver</button>
             </div>
             <div id="update-progress-wrap" hidden style="display:none;flex-direction:column;gap:8px;margin-top:2px">
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px">
-                <span id="update-stage-label">準備中…</span>
+                <span id="update-stage-label" data-i18n="update.preparing">Preparing...</span>
                 <span id="update-percent" style="font-variant-numeric:tabular-nums;color:var(--cu-muted)">0%</span>
               </div>
               <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="update-progressbar">
@@ -895,8 +961,8 @@
               <div id="update-steps" class="step-list"></div>
               <details id="update-log-details" hidden>
                 <summary style="cursor:pointer;font-size:11.5px;color:var(--cu-muted);display:flex;align-items:center;justify-content:space-between">
-                  <span>查看詳細紀錄</span>
-                  <button id="btn-copy-update-log" class="btn btn-sm btn-ghost" type="button">複製</button>
+                  <span data-i18n="update.shortLogSummary">View Log</span>
+                  <button id="btn-copy-update-log" class="btn btn-sm btn-ghost" type="button" data-i18n="update.shortCopyLogBtn">Copy</button>
                 </summary>
                 <pre id="update-log" class="log-box"></pre>
               </details>
@@ -907,14 +973,14 @@
 
       <div>
         <div class="sec-head">
-          <div id="doctor-heading" class="section-title">執行環境健檢</div>
+          <div id="doctor-heading" class="section-title" data-i18n="doctor.title">Environment Health</div>
           <div class="btn-row">
-            <button id="btn-patch-shortcut" class="btn btn-ghost btn-sm" type="button">修補捷徑</button>
-            <button id="btn-run-doctor" class="btn btn-sm" type="button">重檢</button>
+            <button id="btn-patch-shortcut" class="btn btn-ghost btn-sm" type="button" data-i18n="doctor.shortBtnPatch">Shortcuts</button>
+            <button id="btn-run-doctor" class="btn btn-sm" type="button" data-i18n="doctor.shortBtnRun">Recheck</button>
           </div>
         </div>
         <div id="doctor-list" class="card">
-          <div class="row"><span class="desc">正在載入環境健檢狀態…</span></div>
+          <div class="row"><span class="desc" data-i18n="doctor.loadingDesc">Inspecting local runtime environment</span></div>
         </div>
       </div>
     </div>
@@ -924,6 +990,11 @@
 
   <script>
     (() => {
+      const i18n = globalThis.__computerUseI18n || {
+        resolveUiLocale: (lang, sys) => (lang === 'zh-TW' || (lang === 'auto' && /^zh\b/i.test(sys || ''))) ? 'zh-TW' : 'en',
+        tUi: (_loc, k) => k,
+        getColorSwatches: () => [],
+      };
       const params = new URLSearchParams(location.search);
       const token = params.get('token') || '';
       const apiUrl = p => p + (token ? (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : '');
@@ -937,6 +1008,67 @@
       function esc(str) {
         return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       }
+
+      let currentSettings = { uiLanguage: 'auto' };
+      let currentLocale = i18n.resolveUiLocale('auto', navigator.language);
+      let cdpAttached = false;
+      let latestTargets = { tabs: [], windows: [] };
+      let latestVersion = '2.3.0';
+      let latestUpdateInfo = null;
+      let latestUpdateStatus = null;
+      let checkingUpdateNow = false;
+      let activeTab = 'targets';
+      let targetFilter = 'all';
+      let chromeConnecting = false;
+      let updatePollTimer = null;
+
+      const t = (key, vars) => i18n.tUi(currentLocale, key, vars);
+
+      function applyStaticI18n() {
+        document.documentElement.lang = currentLocale;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          el.textContent = t(el.dataset.i18n);
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+          el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder));
+        });
+        document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+          el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+        });
+
+        const quickBtn = document.getElementById('btn-lang-quick');
+        if (quickBtn) {
+          quickBtn.textContent = currentLocale === 'en' ? t('lang.quick.toZh') : t('lang.quick.toEn');
+          quickBtn.title = t('lang.quick.title');
+          quickBtn.setAttribute('aria-label', t('lang.quick.title'));
+        }
+
+        const swatchLabelMap = new Map(i18n.getColorSwatches(currentLocale).map(s => [s.color.toLowerCase(), s.label]));
+        const updateSwatchGroup = (containerId, groupKey, pickerId) => {
+          const groupName = t(groupKey);
+          document.querySelectorAll(`#${containerId} .swatch-dot-btn`).forEach(btn => {
+            const hex = btn.dataset.color || '';
+            const label = swatchLabelMap.get(hex.toLowerCase()) || hex;
+            btn.setAttribute('aria-label', t('color.itemAria', { group: groupName, label, hex }));
+            btn.setAttribute('title', `${label} (${hex})`);
+          });
+          const picker = document.getElementById(pickerId);
+          if (picker) {
+            picker.setAttribute('aria-label', t('color.customPrefix', { group: groupName }));
+            picker.setAttribute('title', t('color.custom'));
+          }
+        };
+        updateSwatchGroup('cursor-swatches', 'opt.cursorColor.title', 'opt-cursorColorPicker');
+        updateSwatchGroup('color-swatches', 'opt.glowColor.title', 'opt-glowColorPicker');
+
+        const txtAgy = document.getElementById('txt-agy');
+        if (txtAgy) {
+          txtAgy.textContent = cdpAttached ? t('pill.agy.connected') : t('pill.agy.shortDisconnected');
+        }
+      }
+
+      // Apply browser/system language synchronously before first async fetch completes
+      applyStaticI18n();
 
       const toastWrap = document.getElementById('toast-wrap');
       let toastTimer = null;
@@ -952,7 +1084,7 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'toast-undo';
-          btn.textContent = '復原';
+          btn.textContent = t('toast.undoBtn');
           btn.addEventListener('click', () => {
             clearTimeout(toastTimer);
             toastWrap.innerHTML = '';
@@ -963,16 +1095,6 @@
         toastWrap.appendChild(box);
         toastTimer = setTimeout(() => { toastWrap.innerHTML = ''; }, durationMs);
       }
-
-      let currentSettings = {};
-      let latestTargets = { tabs: [], windows: [] };
-      let latestVersion = '2.2.0';
-      let latestUpdateInfo = null;
-      let latestUpdateStatus = null;
-      let activeTab = 'targets';
-      let targetFilter = 'all';
-      let chromeConnecting = false;
-      let updatePollTimer = null;
 
       const tabButtons = [...document.querySelectorAll('.tab-btn')];
       function switchTab(nextTab, focusBtn = false) {
@@ -988,6 +1110,7 @@
         if (activeTab === 'doctor') {
           void loadDoctor();
           void checkUpdates(true);
+          void pollUpdateStatus();
         }
         if (activeTab === 'targets') void loadTargets();
       }
@@ -1043,13 +1166,25 @@
           }
         }
         if (cDot) cDot.style.background = cursorHex;
-        if (cTxt) cTxt.textContent = `游標 ${!s.cursorColor || s.cursorColor === 'auto' ? '自動' : cursorHex}`;
-        if (hTxt) hTxt.textContent = s.glowEnabled ? `光暈 ${s.glowHoldSec ?? 3.5} 秒` : '光暈關閉';
+        if (cTxt) cTxt.textContent = t('preview.cursorTag', { value: !s.cursorColor || s.cursorColor === 'auto' ? t('color.auto') : cursorHex });
+        if (hTxt) hTxt.textContent = s.glowEnabled ? t('preview.holdTag', { sec: s.glowHoldSec ?? 3.5 }) : t('preview.shortGlowOff');
         if (capTxt) capTxt.hidden = !s.excludeFromCapture;
       }
 
       function renderSettings(s) {
         currentSettings = { ...s };
+        const nextLocale = i18n.resolveUiLocale(s.uiLanguage || 'auto', navigator.language);
+        const localeChanged = nextLocale !== currentLocale;
+        if (localeChanged) {
+          currentLocale = nextLocale;
+          applyStaticI18n();
+        }
+
+        const langVal = s.uiLanguage || 'auto';
+        document.querySelectorAll('#lang-seg .lang-opt').forEach(btn => {
+          btn.setAttribute('aria-pressed', btn.dataset.lang === langVal ? 'true' : 'false');
+        });
+
         const boolIds = [
           'glowEnabled',
           'excludeFromCapture',
@@ -1067,7 +1202,7 @@
         const holdEl = document.getElementById('opt-glowHoldSec');
         const holdVal = document.getElementById('val-glowHoldSec');
         if (holdEl) holdEl.value = String(s.glowHoldSec ?? 3.5);
-        if (holdVal) holdVal.textContent = `${s.glowHoldSec ?? 3.5} 秒`;
+        if (holdVal) holdVal.textContent = t('opt.glowHoldSec.unit', { sec: s.glowHoldSec ?? 3.5 });
 
         const intEl = document.getElementById('opt-autoUpdateIntervalHours');
         if (intEl) intEl.value = String(s.autoUpdateIntervalHours ?? 6);
@@ -1091,9 +1226,16 @@
         if (cursorPicker && /^#[0-9a-fA-F]{6}$/.test(cursor)) cursorPicker.value = cursor;
 
         updatePreviewStage(currentSettings);
+        if (localeChanged) {
+          renderTargets();
+          renderUpdateCheck();
+          void pollUpdateStatus();
+          void checkUpdates(true);
+          if (activeTab === 'doctor') void loadDoctor();
+        }
       }
 
-      async function savePatch(patch, toastMsg = '設定已即時套用') {
+      async function savePatch(patch, toastMsg = t('toast.saved')) {
         try {
           const res = await fetch(apiUrl('/api/settings'), {
             method: 'POST',
@@ -1103,12 +1245,23 @@
           const data = await res.json();
           if (data.ok && data.settings) {
             renderSettings(data.settings);
-            if (toastMsg) showToast(toastMsg);
+            if (toastMsg) showToast(typeof toastMsg === 'function' ? toastMsg() : toastMsg);
           }
         } catch {
-          showToast('儲存設定失敗');
+          showToast(t('toast.saveFailed'));
         }
       }
+
+      async function setLanguage(nextLang) {
+        await savePatch({ uiLanguage: nextLang }, () => t('toast.langChanged'));
+      }
+
+      document.getElementById('btn-lang-quick')?.addEventListener('click', () => {
+        void setLanguage(currentLocale === 'en' ? 'zh-TW' : 'en');
+      });
+      document.querySelectorAll('#lang-seg .lang-opt').forEach(btn => {
+        btn.addEventListener('click', () => void setLanguage(btn.dataset.lang || 'auto'));
+      });
 
       for (const id of [
         'glowEnabled',
@@ -1128,26 +1281,26 @@
       document.querySelectorAll('#color-swatches button').forEach(sw => {
         sw.addEventListener('click', () => void savePatch(
           { glowColor: sw.dataset.color },
-          sw.dataset.color === 'auto' ? '邊框顏色已改為自動' : `邊框顏色已改為 ${sw.dataset.color}`
+          sw.dataset.color === 'auto' ? t('toast.glowAuto') : t('toast.glowHex', { color: sw.dataset.color })
         ));
       });
       document.getElementById('opt-glowColorPicker')?.addEventListener('change', e => {
-        void savePatch({ glowColor: e.target.value }, `邊框顏色已改為 ${e.target.value.toUpperCase()}`);
+        void savePatch({ glowColor: e.target.value }, t('toast.glowHex', { color: e.target.value.toUpperCase() }));
       });
       document.querySelectorAll('#cursor-swatches button').forEach(sw => {
         sw.addEventListener('click', () => void savePatch(
           { cursorColor: sw.dataset.color },
-          sw.dataset.color === 'auto' ? '游標顏色已改為自動' : `游標顏色已改為 ${sw.dataset.color}`
+          sw.dataset.color === 'auto' ? t('toast.cursorAuto') : t('toast.cursorHex', { color: sw.dataset.color })
         ));
       });
       document.getElementById('opt-cursorColorPicker')?.addEventListener('change', e => {
-        void savePatch({ cursorColor: e.target.value }, `游標顏色已改為 ${e.target.value.toUpperCase()}`);
+        void savePatch({ cursorColor: e.target.value }, t('toast.cursorHex', { color: e.target.value.toUpperCase() }));
       });
 
       const holdInput = document.getElementById('opt-glowHoldSec');
       holdInput?.addEventListener('input', e => {
         const v = Number(e.target.value);
-        document.getElementById('val-glowHoldSec').textContent = `${v} 秒`;
+        document.getElementById('val-glowHoldSec').textContent = t('opt.glowHoldSec.unit', { sec: v });
         updatePreviewStage({ ...currentSettings, glowHoldSec: v });
       });
       holdInput?.addEventListener('change', e => {
@@ -1169,22 +1322,26 @@
               hwnd,
             }),
           });
-          showToast(hwnd ? '已於目標視窗閃爍光暈定位' : '已送出光暈閃爍預覽');
+          showToast(t(hwnd ? 'toast.previewWin' : 'toast.previewTest'));
         } catch {
-          showToast('預覽觸發失敗');
+          showToast(t('toast.previewFailed'));
         }
       }
       document.getElementById('btn-glow-preview')?.addEventListener('click', () => void triggerGlowPreview(0));
 
       document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
         const snapshot = { ...currentSettings };
-        const res = await fetch(apiUrl('/api/settings/reset'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
-        const data = await res.json();
-        if (data.ok && data.settings) {
-          renderSettings(data.settings);
-          showToast('已還原全部預設設定', async () => {
-            await savePatch(snapshot, '已復原先前設定');
-          }, 6000);
+        try {
+          const res = await fetch(apiUrl('/api/settings/reset'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+          const data = await res.json();
+          if (data.ok && data.settings) {
+            renderSettings(data.settings);
+            showToast(t('toast.resetDone'), async () => {
+              await savePatch(snapshot, () => t('toast.restored'));
+            }, 6000);
+          }
+        } catch {
+          showToast(t('toast.resetFailed'));
         }
       });
 
@@ -1196,7 +1353,7 @@
             return;
           }
         } catch {}
-        showToast('無法存取剪貼簿，請手動複製');
+        showToast(t('toast.clipboardFailed'));
       }
 
       // 更新檢查與進度條
@@ -1204,29 +1361,38 @@
         const st = latestUpdateStatus;
         const info = latestUpdateInfo;
         const running = Boolean(st?.running);
+        const hasPluginUpd = Boolean(info?.hasUpdate);
+        const hasDriverUpd = Boolean(info?.driverHasUpdate);
         const btnCheck = document.getElementById('btn-check-update');
         const btnUpdate = document.getElementById('btn-update-plugin');
         const btnDriver = document.getElementById('btn-upgrade-driver');
 
-        if (btnCheck) btnCheck.disabled = running;
-        const showUpdateBtn = Boolean(info?.hasUpdate || info?.error || (running && !st?.upgradeDriver));
+        if (btnCheck) {
+          btnCheck.disabled = running || checkingUpdateNow;
+          btnCheck.textContent = checkingUpdateNow ? t('update.btnChecking') : t('update.btnCheck');
+        }
+        const showPluginBtn = hasPluginUpd || (!hasDriverUpd && Boolean(info?.error)) || (running && !st?.upgradeDriver);
+        const showDriverBtn = hasDriverUpd || (running && Boolean(st?.upgradeDriver));
+
         if (btnUpdate) {
-          btnUpdate.hidden = !showUpdateBtn;
+          btnUpdate.hidden = !showPluginBtn;
           btnUpdate.disabled = running;
-          btnUpdate.classList.toggle('btn-primary', Boolean(info?.hasUpdate));
+          btnUpdate.classList.toggle('btn-primary', hasPluginUpd && !hasDriverUpd);
           btnUpdate.textContent = (running && !st?.upgradeDriver)
-            ? '更新中…'
-            : info?.hasUpdate
-              ? `更新至 v${info.latestVersion}`
-              : '手動嘗試更新';
+            ? t('update.btnUpdating')
+            : hasPluginUpd
+              ? (hasDriverUpd ? t('update.btnPluginOnly') : t('update.btnUpdateTo', { version: info.latestVersion }))
+              : t('update.btnManual');
         }
         if (btnDriver) {
+          btnDriver.hidden = !showDriverBtn;
           btnDriver.disabled = running;
+          btnDriver.classList.toggle('btn-primary', hasDriverUpd);
           btnDriver.textContent = (running && st?.upgradeDriver)
-            ? '升級中…'
-            : info?.hasUpdate
-              ? '更新並升級驅動'
-              : '升級驅動';
+            ? t('update.btnUpgrading')
+            : hasPluginUpd
+              ? t('update.btnUpdateAll')
+              : t('update.btnUpgradeDriver', { version: info.latestDriverVersion });
         }
       }
 
@@ -1236,26 +1402,41 @@
         const pillEl = document.getElementById('pill-ver');
         const dotEl = document.getElementById('dot-ver');
         const txtEl = document.getElementById('txt-ver');
+        const info = latestUpdateInfo;
+        const hasPluginUpd = Boolean(info?.hasUpdate);
+        const hasDriverUpd = Boolean(info?.driverHasUpdate);
 
-        if (latestUpdateInfo?.hasUpdate) {
+        if (hasPluginUpd && hasDriverUpd) {
           pillEl?.classList.add('highlight');
           if (dotEl) dotEl.className = 'status-dot info';
-          if (txtEl) txtEl.textContent = `有新版 v${latestUpdateInfo.latestVersion}`;
-          if (titleEl) titleEl.textContent = `發現新版 v${latestUpdateInfo.latestVersion}（目前 v${latestVersion}）`;
-          if (descEl) descEl.textContent = '可點擊更新按鈕同步 GitHub 最新程式碼。';
+          if (txtEl) txtEl.textContent = t('pill.ver.pluginUpdate', { version: info.latestVersion });
+          if (titleEl) titleEl.textContent = t('update.titleBoth', { pluginVer: info.latestVersion, driverVer: info.latestDriverVersion });
+          if (descEl) descEl.textContent = t('update.descBoth');
+        } else if (hasPluginUpd) {
+          pillEl?.classList.add('highlight');
+          if (dotEl) dotEl.className = 'status-dot info';
+          if (txtEl) txtEl.textContent = t('pill.ver.pluginUpdate', { version: info.latestVersion });
+          if (titleEl) titleEl.textContent = t('update.titlePlugin', { latest: info.latestVersion, current: latestVersion });
+          if (descEl) descEl.textContent = t('update.descPlugin');
+        } else if (hasDriverUpd) {
+          pillEl?.classList.add('highlight');
+          if (dotEl) dotEl.className = 'status-dot info';
+          if (txtEl) txtEl.textContent = t('pill.ver.driverUpdate', { version: info.latestDriverVersion });
+          if (titleEl) titleEl.textContent = t('update.titleDriver', { latest: info.latestDriverVersion, current: info.driverVersion });
+          if (descEl) descEl.textContent = t('update.descDriver', { version: latestVersion });
         } else {
           pillEl?.classList.remove('highlight');
           if (dotEl) dotEl.className = 'status-dot pass';
-          if (txtEl) txtEl.textContent = `v${latestVersion} · 已最新`;
-          if (titleEl) titleEl.textContent = `目前版本 v${latestVersion}${latestUpdateInfo?.currentCommit ? ` · ${latestUpdateInfo.currentCommit}` : ''}`;
+          if (txtEl) txtEl.textContent = t('pill.ver.upToDate', { version: latestVersion });
+          if (titleEl) titleEl.textContent = t('update.titleCurrent', { version: latestVersion, commit: info?.currentCommit ? ` · ${info.currentCommit}` : '' });
           if (descEl) {
-            descEl.textContent = latestUpdateInfo?.error
-              ? `版本檢查提示：${latestUpdateInfo.error}`
-              : latestUpdateInfo?.dirty
-                ? '本機程式碼有未提交修改（自動更新已暫停，避免覆蓋你的編輯）。'
-                : latestUpdateInfo?.latestVersion
-                  ? '已與 GitHub main 分支同步。'
-                  : '點擊檢查更新查詢最新版本。';
+            descEl.textContent = info?.error
+              ? t('update.descError', { error: info.error })
+              : info?.dirty
+                ? t('update.descDirty')
+                : info?.latestVersion
+                  ? t('update.descSynced', { driver: info.driverVersion ? ` (v${info.driverVersion})` : '' })
+                  : t('update.descIdle');
           }
         }
         syncUpdateButtons();
@@ -1298,22 +1479,28 @@
       }
 
       async function checkUpdates(quiet = false) {
-        const btn = document.getElementById('btn-check-update');
-        if (!quiet && btn) { btn.disabled = true; btn.textContent = '檢查中…'; }
+        if (!quiet) {
+          checkingUpdateNow = true;
+          syncUpdateButtons();
+        }
         try {
-          const res = await fetch(apiUrl('/api/update/check'), { headers: apiHeaders() });
+          const base = quiet ? `/api/update/check?lang=${encodeURIComponent(currentLocale)}` : `/api/update/check?force=1&lang=${encodeURIComponent(currentLocale)}`;
+          const res = await fetch(apiUrl(base), { headers: apiHeaders() });
           const data = await res.json();
           if (data?.ok) {
             latestUpdateInfo = data;
             renderUpdateCheck();
           }
         } catch {}
-        if (!quiet && btn) { btn.disabled = false; btn.textContent = '檢查更新'; }
+        if (!quiet) {
+          checkingUpdateNow = false;
+          syncUpdateButtons();
+        }
       }
 
       async function pollUpdateStatus() {
         try {
-          const res = await fetch(apiUrl('/api/update/status'), { headers: apiHeaders() });
+          const res = await fetch(apiUrl(`/api/update/status?lang=${encodeURIComponent(currentLocale)}`), { headers: apiHeaders() });
           const data = await res.json();
           if (data?.ok && data.status) {
             latestUpdateStatus = data.status;
@@ -1335,7 +1522,7 @@
 
       async function startUpdate(upgradeDriver) {
         try {
-          const res = await fetch(apiUrl('/api/update'), {
+          const res = await fetch(apiUrl(`/api/update?lang=${encodeURIComponent(currentLocale)}`), {
             method: 'POST',
             headers: apiHeaders(true),
             body: JSON.stringify({ upgradeDriver }),
@@ -1350,7 +1537,7 @@
             }
           }
         } catch {
-          showToast('更新啟動失敗');
+          showToast(t('toast.updateStartFailed'));
         }
       }
 
@@ -1359,48 +1546,54 @@
       document.getElementById('btn-upgrade-driver')?.addEventListener('click', () => void startUpdate(true));
       document.getElementById('btn-copy-update-log')?.addEventListener('click', e => {
         e.preventDefault();
-        if (latestUpdateStatus?.output) void copyText(latestUpdateStatus.output, '已複製更新紀錄');
+        if (latestUpdateStatus?.output) void copyText(latestUpdateStatus.output, t('toast.logCopied'));
       });
 
       // 環境健檢（問題優先＋就地修復）
       async function patchShortcuts() {
-        const res = await fetch(apiUrl('/api/launcher/patch'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
-        const data = await res.json();
-        const patched = data?.result?.patched?.length || 0;
-        const already = data?.result?.alreadyPatched?.length || 0;
-        showToast(patched > 0 ? `已修補 ${patched} 個捷徑（重開 Antigravity 生效）` : `已有 ${already} 個捷徑含除錯埠參數`);
-        void loadDoctor();
+        try {
+          const res = await fetch(apiUrl('/api/launcher/patch'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+          const data = await res.json();
+          const patched = data?.result?.patched?.length || 0;
+          const already = data?.result?.alreadyPatched?.length || 0;
+          showToast(patched > 0
+            ? t('toast.shortcutPatched', { count: patched })
+            : t('toast.shortcutAlready', { count: already }));
+          void loadDoctor();
+        } catch {
+          showToast(t('toast.shortcutFailed'));
+        }
       }
 
       async function loadDoctor() {
         const listEl = document.getElementById('doctor-list');
         const headingEl = document.getElementById('doctor-heading');
         try {
-          const res = await fetch(apiUrl('/api/doctor'), { headers: apiHeaders() });
+          const res = await fetch(apiUrl(`/api/doctor?lang=${encodeURIComponent(currentLocale)}`), { headers: apiHeaders() });
           const data = await res.json();
           if (!data.ok || !data.report) return;
           const sum = data.report.summary || { total: 0, pass: 0, warn: 0, fail: 0 };
           const issues = sum.fail + sum.warn;
           if (headingEl) {
             headingEl.textContent = issues > 0
-              ? `執行環境健檢 · ${issues} 項需要注意`
-              : `執行環境健檢 · 全部就緒 (${sum.pass}/${sum.total})`;
+              ? t('doctor.shortIssues', { count: issues })
+              : t('doctor.ready', { pass: sum.pass, total: sum.total });
           }
           const weight = { fail: 0, warn: 1, pass: 2 };
           const sorted = [...data.report.checks].sort((a, b) => (weight[a.level] ?? 3) - (weight[b.level] ?? 3));
           listEl.innerHTML = sorted.map(c => {
             let fixBtn = '';
             if (c.id === 'chrome-cdp' && latestTargets.chromeState === 'approval-required') {
-              fixBtn = `<button class="btn btn-sm btn-primary" data-fix="connect-chrome" type="button" ${chromeConnecting ? 'disabled' : ''}>${chromeConnecting ? '連線中…' : '連線 Chrome'}</button>`;
+              fixBtn = `<button class="btn btn-sm btn-primary" data-fix="connect-chrome" type="button" ${chromeConnecting ? 'disabled' : ''}>${esc(chromeConnecting ? t('chrome.btnConnecting') : t('chrome.btnConnect'))}</button>`;
             } else if (c.level !== 'pass') {
-              if (c.id === 'antigravity-cdp') fixBtn = '<button class="btn btn-sm" data-fix="shortcut" type="button">修補捷徑</button>';
+              if (c.id === 'antigravity-cdp') fixBtn = `<button class="btn btn-sm" data-fix="shortcut" type="button">${esc(t('doctor.shortBtnPatch'))}</button>`;
               else if (c.id === 'chrome-cdp') {
-                fixBtn = '<button class="btn btn-sm" data-fix="copy-chrome" type="button">複製網址</button>';
+                fixBtn = `<button class="btn btn-sm" data-fix="copy-chrome" type="button">${esc(t('doctor.shortFixCopyUrl'))}</button>`;
               } else if (c.id === 'cua-driver') {
-                fixBtn = '<button class="btn btn-sm" data-fix="upgrade-driver" type="button">升級驅動</button>';
+                fixBtn = `<button class="btn btn-sm" data-fix="upgrade-driver" type="button">${esc(t('doctor.fixUpgradeDriver'))}</button>`;
               }
             }
-            const levelText = c.level === 'pass' ? '通過' : c.level === 'warn' ? '注意' : '異常';
+            const levelText = t(`doctor.badge.${c.level}`);
             return `
               <div class="row">
                 <div class="label-box">
@@ -1409,7 +1602,7 @@
                 </div>
                 <div class="btn-row">
                   ${fixBtn}
-                  <span class="badge ${esc(c.level)}">${levelText}</span>
+                  <span class="badge ${esc(c.level)}">${esc(levelText)}</span>
                 </div>
               </div>
             `;
@@ -1419,17 +1612,17 @@
               const kind = btn.dataset.fix;
               if (kind === 'shortcut') void patchShortcuts();
               else if (kind === 'connect-chrome') void connectChromeFlow();
-              else if (kind === 'copy-chrome') void copyText('chrome://inspect/#remote-debugging', '已複製 Chrome 偵錯網址');
+              else if (kind === 'copy-chrome') void copyText('chrome://inspect/#remote-debugging', t('toast.chromeUrlCopied'));
               else if (kind === 'upgrade-driver') void startUpdate(true);
             });
           });
         } catch {
-          listEl.innerHTML = '<div class="row"><span class="desc">健檢讀取失敗</span></div>';
+          listEl.innerHTML = `<div class="row"><span class="desc">${esc(t('doctor.loadFailed'))}</span></div>`;
         }
       }
 
       document.getElementById('btn-run-doctor')?.addEventListener('click', () => {
-        showToast('正在重新健檢…');
+        showToast(t('toast.doctorRunning'));
         void loadDoctor();
       });
       document.getElementById('btn-patch-shortcut')?.addEventListener('click', () => void patchShortcuts());
@@ -1448,16 +1641,16 @@
 
         if (state === 'connected') {
           if (dotEl) dotEl.className = 'status-dot pass';
-          if (txtEl) txtEl.textContent = `Chrome · ${(latestTargets.tabs || []).length} 分頁`;
+          if (txtEl) txtEl.textContent = t('pill.chrome.connected', { count: (latestTargets.tabs || []).length });
           card.hidden = true;
           return false;
         }
         if (state === 'approval-required') {
           if (dotEl) dotEl.className = 'status-dot info';
-          if (txtEl) txtEl.textContent = 'Chrome · 點此連線';
+          if (txtEl) txtEl.textContent = t('pill.chrome.approval');
         } else {
           if (dotEl) dotEl.className = 'status-dot warn';
-          if (txtEl) txtEl.textContent = 'Chrome · 未啟用';
+          if (txtEl) txtEl.textContent = state ? t('pill.chrome.notEnabled') : t('pill.chrome.checking');
         }
 
         if (!state) { card.hidden = true; return false; }
@@ -1465,21 +1658,21 @@
         prog.hidden = !chromeConnecting;
         btnConnect.hidden = state !== 'approval-required';
         btnConnect.disabled = chromeConnecting;
-        btnConnect.textContent = chromeConnecting ? '連線中…' : '連線 Chrome';
+        btnConnect.textContent = chromeConnecting ? t('chrome.btnConnecting') : t('chrome.btnConnect');
         btnCopy.hidden = state !== 'not-enabled';
 
         if (chromeConnecting) {
-          titleEl.textContent = '正在連線 Chrome…';
-          detailEl.textContent = '偵測授權視窗 → 背景點擊「允許」 → 載入分頁中…';
+          titleEl.textContent = t('chrome.cardConnectingTitle');
+          detailEl.textContent = t('chrome.cardConnectingDesc');
         } else if (state === 'approval-required') {
-          titleEl.textContent = 'Chrome 已準備好連線';
-          detailEl.textContent = '點擊下方按鈕後，外掛會在背景點擊「允許」。';
+          titleEl.textContent = t('chrome.cardReadyTitle');
+          detailEl.textContent = t('chrome.shortReadyDesc');
         } else if (state === 'not-enabled') {
-          titleEl.textContent = '需要啟用 Chrome 遠端偵錯';
-          detailEl.textContent = '1. 複製網址貼到 Chrome 開啟 → 2. 勾選允許遠端偵錯 → 3. 重新檢查。';
+          titleEl.textContent = t('chrome.cardNotEnabledTitle');
+          detailEl.textContent = t('chrome.shortNotEnabledDesc');
         } else {
-          titleEl.textContent = '暫時無法讀取 Chrome 分頁';
-          detailEl.textContent = '請確認 Chrome 仍在執行，再點擊重新檢查。';
+          titleEl.textContent = t('chrome.cardUnavailableTitle');
+          detailEl.textContent = t('chrome.shortUnavailableDesc');
         }
         return true;
       }
@@ -1496,57 +1689,67 @@
         const clearBtn = document.getElementById('btn-clear-search');
         if (clearBtn) clearBtn.hidden = !rawQ;
 
-        const tabs = (latestTargets.tabs || []).filter(t => !q || `${t.title} ${t.domain} ${t.url}`.toLowerCase().includes(q));
+        const tabs = (latestTargets.tabs || []).filter(item => !q || `${item.title} ${item.domain} ${item.url}`.toLowerCase().includes(q));
         const wins = (latestTargets.windows || []).filter(w => !q || `${w.title} ${w.processName}`.toLowerCase().includes(q));
         const total = tabs.length + wins.length;
 
         document.querySelectorAll('.filter-pill').forEach(pill => {
           const f = pill.dataset.filter;
           pill.setAttribute('aria-pressed', f === targetFilter ? 'true' : 'false');
-          if (f === 'all') pill.textContent = `全部 (${total})`;
-          else if (f === 'tabs') pill.textContent = `Chrome (${tabs.length})`;
-          else if (f === 'wins') pill.textContent = `視窗 (${wins.length})`;
+          if (f === 'all') pill.textContent = t('targets.filterAll', { count: total });
+          else if (f === 'tabs') pill.textContent = t('targets.shortFilterTabs', { count: tabs.length });
+          else if (f === 'wins') pill.textContent = t('targets.shortFilterWins', { count: wins.length });
         });
 
-        document.getElementById('tabs-heading').textContent = `Chrome 分頁 (${tabs.length})`;
-        document.getElementById('wins-heading').textContent = `Windows 桌面視窗 (${wins.length})`;
+        document.getElementById('tabs-heading').textContent = t('targets.tabsHeading', { count: tabs.length });
+        document.getElementById('wins-heading').textContent = t('targets.winsHeading', { count: wins.length });
 
         const showTabs = targetFilter === 'all' || targetFilter === 'tabs';
         const showWins = targetFilter === 'all' || targetFilter === 'wins';
         document.getElementById('sec-tabs').hidden = !showTabs || (tabs.length === 0 && hasChromeCard);
         document.getElementById('sec-wins').hidden = !showWins;
 
+        const untitledTab = t('targets.untitledTab');
+        const viewingPrefix = t('targets.viewingPrefix');
+        const viewingBadge = t('targets.viewingBadge');
+        const clearLabel = t('targets.shortClearBtn');
+
         const tabsEl = document.getElementById('targets-tabs');
         tabsEl.innerHTML = tabs.length
-          ? tabs.map((t, i) => `
+          ? tabs.map((item, i) => `
             <div class="target-item">
-              <button class="target-main" type="button" data-kind="tab" data-idx="${i}" title="${esc(t.title)}\n${esc(t.url || t.domain)}">
-                ${renderTargetIcon(t.faviconUrl, '🌐')}
+              <button class="target-main" type="button" data-kind="tab" data-idx="${i}" title="${esc(item.title || untitledTab)}\n${esc(item.url || item.domain)}">
+                ${renderTargetIcon(item.faviconUrl, '🌐')}
                 <div class="t-meta">
-                  <div class="t-title">${esc(t.title || '未命名分頁')}</div>
-                  <div class="t-sub">${esc((t.viewing ? '● 目前瀏覽中 · ' : '') + (t.domain || t.url || ''))}</div>
+                  <div class="t-title">${esc(item.title || untitledTab)}</div>
+                  <div class="t-sub">${esc((item.viewing ? viewingPrefix : '') + (item.domain || item.url || ''))}</div>
                 </div>
-                ${t.viewing ? '<span class="pill-viewing">瀏覽中</span>' : ''}
+                ${item.viewing ? `<span class="pill-viewing">${esc(viewingBadge)}</span>` : ''}
               </button>
             </div>
           `).join('')
-          : `<div class="row"><span class="desc">${q ? `找不到符合「${esc(rawQ.trim())}」的分頁` : '目前無 Chrome 分頁'}</span>${q ? '<button class="btn btn-sm" data-clear-q="1" type="button">清除</button>' : ''}</div>`;
+          : `<div class="row"><span class="desc">${esc(q ? t('targets.shortNoTabsMatch', { query: rawQ.trim() }) : t('targets.shortNoTabs'))}</span>${q ? `<button class="btn btn-sm" data-clear-q="1" type="button">${esc(clearLabel)}</button>` : ''}</div>`;
+
+        const untitledWin = t('targets.untitledWin');
+        const minTag = t('targets.minimized');
+        const locateBtn = t('targets.locateBtn');
+        const locateTitle = t('targets.locateTitle');
 
         const winsEl = document.getElementById('targets-wins');
         winsEl.innerHTML = wins.length
           ? wins.map((w, i) => `
             <div class="target-item">
-              <button class="target-main" type="button" data-kind="win" data-idx="${i}" title="${esc(w.title)}\n${esc(w.processName)} (PID ${esc(w.pid)})">
+              <button class="target-main" type="button" data-kind="win" data-idx="${i}" title="${esc(w.title || untitledWin)}\n${esc(w.processName)} (PID ${esc(w.pid)})">
                 ${renderTargetIcon(w.iconUrl, '🪟')}
                 <div class="t-meta">
-                  <div class="t-title">${esc(w.title)}</div>
-                  <div class="t-sub">${esc(w.processName)} · PID ${esc(w.pid)}${w.minimized ? ' · 已最小化' : ''}</div>
+                  <div class="t-title">${esc(w.title || untitledWin)}</div>
+                  <div class="t-sub">${esc(w.processName)} · PID ${esc(w.pid)}${w.minimized ? esc(minTag) : ''}</div>
                 </div>
               </button>
-              ${w.hwnd > 0 ? `<button class="target-locate" type="button" data-hwnd="${esc(w.hwnd)}" aria-label="在「${esc(w.title)}」視窗閃爍光暈定位" title="在真實視窗上閃一下定位">閃一下</button>` : ''}
+              ${w.hwnd > 0 ? `<button class="target-locate" type="button" data-hwnd="${esc(w.hwnd)}" aria-label="${esc(t('targets.locateAria', { title: w.title }))}" title="${esc(locateTitle)}">${esc(locateBtn)}</button>` : ''}
             </div>
           `).join('')
-          : `<div class="row"><span class="desc">${q ? `找不到符合「${esc(rawQ.trim())}」的視窗` : '目前無可見桌面視窗'}</span>${q ? '<button class="btn btn-sm" data-clear-q="1" type="button">清除</button>' : ''}</div>`;
+          : `<div class="row"><span class="desc">${esc(q ? t('targets.shortNoWinsMatch', { query: rawQ.trim() }) : t('targets.shortNoWins'))}</span>${q ? `<button class="btn btn-sm" data-clear-q="1" type="button">${esc(clearLabel)}</button>` : ''}</div>`;
 
         tabsEl.querySelectorAll('.target-main').forEach(btn => {
           btn.addEventListener('click', () => void attachTarget(tabs[Number(btn.dataset.idx)]));
@@ -1576,15 +1779,15 @@
           });
           const data = await res.json();
           if (data.ok) {
-            showToast(`已附加「${target.title}」至對話輸入框`);
+            showToast(t('toast.attached', { title: target.title || '' }));
             return;
           }
           if (data?.materialized?.fallbackText) {
-            await copyText(data.materialized.fallbackText, '已複製目標參照，可貼到對話輸入框');
+            await copyText(data.materialized.fallbackText, t('toast.copiedTarget'));
             return;
           }
         } catch {}
-        showToast('未能附加或複製參照。請回到對話，使用 @cu: 選取目標。');
+        showToast(t('toast.attachFailed'));
       }
 
       async function loadTargets() {
@@ -1608,9 +1811,9 @@
           if (!response.ok) throw new Error('Chrome connection failed');
           await loadTargets();
           void loadDoctor();
-          showToast('Chrome 已連線');
+          showToast(t('toast.chromeConnected'));
         } catch {
-          showToast('Chrome 連線未完成。若還看得到「允許遠端偵錯嗎？」，再按一次「允許」。');
+          showToast(t('toast.chromeFailed'));
         } finally {
           chromeConnecting = false;
           renderTargets();
@@ -1619,7 +1822,7 @@
 
       document.getElementById('btn-connect-chrome')?.addEventListener('click', () => void connectChromeFlow());
       document.getElementById('btn-copy-chrome-url')?.addEventListener('click', () => {
-        void copyText('chrome://inspect/#remote-debugging', '已複製偵錯頁網址，請貼到 Chrome 開啟');
+        void copyText('chrome://inspect/#remote-debugging', t('toast.chromeUrlCopied'));
       });
       document.getElementById('btn-recheck-chrome')?.addEventListener('click', () => void loadTargets());
 
@@ -1644,7 +1847,7 @@
       });
       document.getElementById('btn-refresh-targets')?.addEventListener('click', async () => {
         const refreshed = await loadTargets();
-        showToast(refreshed ? '已重新整理目標清單' : '無法重新整理目標清單，請重試');
+        showToast(t(refreshed ? 'toast.targetsRefreshed' : 'toast.targetsRefreshFailed'));
       });
 
       // 初始化與定期同步狀態
@@ -1653,12 +1856,13 @@
           const res = await fetch(apiUrl('/api/state'), { headers: apiHeaders() });
           const data = await res.json();
           if (!data.ok) return;
-          latestVersion = data.version || '2.2.0';
+          latestVersion = data.version || '2.3.0';
           document.getElementById('ver-pill').textContent = `v${latestVersion}`;
+          cdpAttached = Boolean(data.cdp?.connected);
           const dotAgy = document.getElementById('dot-agy');
           const txtAgy = document.getElementById('txt-agy');
-          if (dotAgy) dotAgy.className = `status-dot ${data.cdp?.connected ? 'pass' : 'warn'}`;
-          if (txtAgy) txtAgy.textContent = data.cdp?.connected ? 'Antigravity · 已掛載' : 'Antigravity · 待重開';
+          if (dotAgy) dotAgy.className = `status-dot ${cdpAttached ? 'pass' : 'warn'}`;
+          if (txtAgy) txtAgy.textContent = cdpAttached ? t('pill.agy.connected') : t('pill.agy.shortDisconnected');
           if (data.settings) renderSettings(data.settings);
           renderUpdateCheck();
         } catch {}

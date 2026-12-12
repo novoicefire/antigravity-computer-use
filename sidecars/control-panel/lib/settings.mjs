@@ -5,8 +5,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { normalizeUiLanguage } from './i18n.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
+  uiLanguage: 'auto',
   glowEnabled: true,
   glowColor: 'auto',
   cursorColor: 'auto',
@@ -84,6 +86,9 @@ export function sanitizeSettingsPatch(patch, base = DEFAULT_SETTINGS) {
     if (typeof patch[key] === 'boolean') next[key] = patch[key];
   }
 
+  if (typeof patch.uiLanguage === 'string') {
+    next.uiLanguage = normalizeUiLanguage(patch.uiLanguage, next.uiLanguage);
+  }
   if (typeof patch.glowColor === 'string') {
     next.glowColor = normalizeColor(patch.glowColor, next.glowColor);
   }

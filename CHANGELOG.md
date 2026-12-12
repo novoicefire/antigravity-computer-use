@@ -3,6 +3,28 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.3.0] - 2026-12-12
+
+### 新增與改進
+
+- **全介面中英雙語（繁體中文／English）**：
+  - 新增零依賴共用詞典 [i18n.mjs](./sidecars/control-panel/lib/i18n.mjs) 與設定項 `uiLanguage: 'auto' | 'zh-TW' | 'en'`（預設 `auto`，依系統／Antigravity 語系自動切換，非中文系統一打開即為英文且不閃爍中文）。
+  - 左側 `/computer-use` 原生頁面、右側 Sidecar `panel.html`（含 Header 快速切換膠囊 `EN / 繁中` 與外觀頁三段切換器）、`@cu:` 原生選單與 `doctor.mjs` 健檢／非同步更新進度條皆已雙語化並支援即時連動切換。
+  - `plugin.json` 的 `suggestedPrompts` 與 `targets.mjs` 產出的按需目標 `.md` 參照檔全面調整為英文；GitHub 專案首頁切換為英文版 [README.md](./README.md)，繁體中文說明文件保留於 [README_ZH-TW.md](./README_ZH-TW.md)。
+- **`cua-driver` 上游版本自動檢查與狀態驅動更新按鈕**：
+  - `doctor.mjs` 的 `checkPluginUpdate` 透過 `cua-driver --version` 與 GitHub 上游 `cua-driver-rs-v*` 發行清單比對版本（附 1 小時快取與手動 `force` 重整）。
+  - 當外掛與 `cua-driver` 皆為最新版本時隱藏多餘升級按鈕（僅保留「檢查更新」），並依更新狀態精確顯示「全部更新」、「僅更新外掛」、「更新至 vX.Y.Z」或「升級 cua-driver 至 vX.Y.Z」。
+
+### Added & Improved
+
+- **Full Bilingual UI (English / Traditional Chinese)**:
+  - Added a zero-dependency shared dictionary ([i18n.mjs](./sidecars/control-panel/lib/i18n.mjs)) and `uiLanguage: 'auto' | 'zh-TW' | 'en'` setting (default `auto`: automatically renders English on non-Chinese systems on first open with zero Chinese flash, or Traditional Chinese on `zh*` locales).
+  - Localized the left `/computer-use` native page, right Sidecar `panel.html` (with a header quick-toggle pill and 3-way selector in Appearance settings synced in real time), `@cu:` mention menu, and `doctor.mjs` health checks & async update progress.
+  - Switched `plugin.json` `suggestedPrompts` and `targets.mjs` generated target `.md` files to English, and promoted the English documentation to the primary [README.md](./README.md) with Traditional Chinese at [README_ZH-TW.md](./README_ZH-TW.md).
+- **Upstream `cua-driver` Version Detection & State-Driven Update Actions**:
+  - Extended `checkPluginUpdate` in `doctor.mjs` to compare local `cua-driver --version` against upstream `cua-driver-rs-v*` releases (1-hour cache, bypassable on manual checks).
+  - Hid redundant update/upgrade buttons when both plugin and `cua-driver` are up to date, dynamically surfacing `Update All`, `Plugin Only`, `Update to vX.Y.Z`, or `Upgrade Driver to vX.Y.Z` only when updates exist.
+
 ## [2.2.0] - 2026-12-12
 
 ### 新增與改進

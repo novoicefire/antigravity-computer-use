@@ -1,7 +1,7 @@
 {
   "name": "computer-use",
   "displayName": "Computer Use (Background Desktop & Chrome)",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Background control of Windows apps and your existing Chrome tabs, with a native @ target picker, a Computer Use panel, and window glow feedback.",
   "logo": "assets/logo.svg",
   "author": {
@@ -14,8 +14,8 @@
     "url": "https://github.com/novoicefire/antigravity-computer-use.git"
   },
   "suggestedPrompts": [
-    "從 @cu: 選取目標，整理這個 Chrome 分頁的重點",
-    "在背景幫我打開小算盤或記事本執行操作，不要切換我的前景視窗",
-    "檢查 Computer Use 的 Antigravity 連線、Chrome 遠端偵錯和 cua-driver 狀態"
+    "Pick a target from @cu: and summarize this Chrome tab",
+    "Automate Calculator or Notepad in the background without stealing my focus",
+    "Check Computer Use status for Antigravity, Chrome remote debugging, and cua-driver"
   ]
 }

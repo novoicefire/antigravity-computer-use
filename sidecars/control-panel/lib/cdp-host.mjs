@@ -16,6 +16,7 @@ import {
 } from './settings.mjs';
 import { listLiveTargets, listMaterializedTargets, materializeTargetFile, readChromeCdpEndpoint } from './targets.mjs';
 import { checkPluginUpdate, createUpdateManager, PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './doctor.mjs';
+import { normalizeUiLanguage, resolveUiLocale } from './i18n.mjs';
 import { connectCdpWebSocket } from './cdp-client.mjs';
 import { getManualLaunchCommand, patchAntigravityShortcuts } from './launcher.mjs';
 
@@ -24,6 +25,7 @@ const BINDINGS_PATH = join(THIS_DIR, 'native-bindings.js');
 const PAGE_PATH = join(THIS_DIR, 'native-page.js');
 const INJECTOR_PATH = join(THIS_DIR, 'native-injector.js');
 const MENTION_PATH = join(THIS_DIR, 'chrome-mention.mjs');
+const I18N_PATH = join(THIS_DIR, 'i18n.mjs');
 const HOST_BINDING = '__computerUseHost';
 const STARTUP_RETRY_MS = 200;
 const STARTUP_RETRY_WINDOW_MS = 10000;
@@ -32,9 +34,9 @@ const WINDOW_POLL_MS = 3500;
 function readPluginVersion() {
   try {
     const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-    return JSON.parse(raw).version || '2.0.1';
+    return JSON.parse(raw).version || '2.3.0';
   } catch {
-    return '2.0.1';
+    return '2.3.0';
   }
 }
 
@@ -153,16 +155,17 @@ function createSymbolCache(dataDir) {
 }
 
 export function buildInjectedBundle({ declaredNames, settings, panelUrl, version }) {
+  const i18nCode = readFileSync(I18N_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
   const bindingsCode = readFileSync(BINDINGS_PATH, 'utf8');
   const pageCode = readFileSync(PAGE_PATH, 'utf8');
   const injectorCode = readFileSync(INJECTOR_PATH, 'utf8');
   const mentionCode = readFileSync(MENTION_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
-  const combined = `${mentionCode}\n${bindingsCode}\n${pageCode}\n${injectorCode}`;
+  const combined = `${i18nCode}\n${mentionCode}\n${bindingsCode}\n${pageCode}\n${injectorCode}`;
   const bundleHash = createHash('sha256').update(combined).digest('hex').slice(0, 16);
   return [
     `globalThis.__computerUseConfig = ${JSON.stringify({
       bundleHash,
-      version: version || '2.0.1',
+      version: version || '2.3.0',
       settings,
       panelUrl,
       declaredNames,
@@ -277,17 +280,27 @@ export function startCdpNativeHost({
           }),
         };
       } else if (req.method === 'doctor.run') {
-        reply = { ok: true, data: await runHealthChecks({ env, chromeDiscovery, cdpConnected: clients.size > 0 }) };
+        const reqLang = normalizeUiLanguage(req.locale, '');
+        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
+        reply = { ok: true, data: await runHealthChecks({ env, chromeDiscovery, cdpConnected: clients.size > 0, locale }) };
       } else if (req.method === 'launcher.patch') {
         reply = { ok: true, data: await patchAntigravityShortcuts({ env, dataDir }) };
       } else if (req.method === 'update.check') {
-        reply = { ok: true, data: await checkPluginUpdate() };
+        const reqLang = normalizeUiLanguage(req.locale, '');
+        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
+        reply = { ok: true, data: await checkPluginUpdate({ force: Boolean(req.force), locale }) };
       } else if (req.method === 'update.start') {
-        reply = { ok: true, data: updateManager.start({ upgradeDriver: Boolean(req.upgradeDriver) }) };
+        const reqLang = normalizeUiLanguage(req.locale, '');
+        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
+        reply = { ok: true, data: updateManager.start({ upgradeDriver: Boolean(req.upgradeDriver), locale }) };
       } else if (req.method === 'update.status') {
-        reply = { ok: true, data: updateManager.getStatus() };
+        const reqLang = normalizeUiLanguage(req.locale, '');
+        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
+        reply = { ok: true, data: updateManager.getStatus(locale) };
       } else if (req.method === 'update.run') {
-        reply = { ok: true, data: runPluginUpdate({ upgradeDriver: Boolean(req.upgradeDriver) }) };
+        const reqLang = normalizeUiLanguage(req.locale, '');
+        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
+        reply = { ok: true, data: runPluginUpdate({ upgradeDriver: Boolean(req.upgradeDriver), locale }) };
       } else {
         reply = { ok: false, error: `未知操作: ${req.method}` };
       }

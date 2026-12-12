@@ -48,6 +48,7 @@ import {
 } from '../sidecars/control-panel/lib/chrome-allow.mjs';
 import { startControlPanelSidecar } from '../sidecars/control-panel/main.mjs';
 import { checkPluginUpdate, runHealthChecks } from '../sidecars/control-panel/lib/doctor.mjs';
+import { normalizeUiLanguage, resolveUiLocale, tUi } from '../sidecars/control-panel/lib/i18n.mjs';
 import { buildReleasePackage, collectReleaseFiles, sha256Hex } from '../scripts/build-release.mjs';
 
 function getFreePort() {
@@ -87,6 +88,9 @@ test('settings store persists, sanitizes bounds, notifies subscribers, and reset
     unsub();
 
     assert.equal(sanitizeSettingsPatch({ glowColor: 'not-a-color' }, updated).glowColor, '#34D399');
+    assert.equal(store.update({ uiLanguage: 'en' }).uiLanguage, 'en');
+    assert.equal(sanitizeSettingsPatch({ uiLanguage: 'fr-FR' }, { uiLanguage: 'en' }).uiLanguage, 'en');
+    assert.equal(store.update({ uiLanguage: 'zh-Hant' }).uiLanguage, 'zh-TW');
 
     const reset = store.reset();
     assert.deepEqual(reset, DEFAULT_SETTINGS);
@@ -227,6 +231,8 @@ test('injected bundle waits for the renderer before initializing', () => {
   assert.equal(Object.hasOwn(context, '__computerUseCreatePage'), false);
   assert.equal(Object.hasOwn(context, 'resolveComputerUseBindings'), false);
   assert.equal(Object.hasOwn(context, 'createComputerUsePage'), false);
+  assert.equal(Object.hasOwn(context, 'tUi'), false);
+  assert.equal(Object.hasOwn(context, 'resolveUiLocale'), false);
 });
 
 test('sidebar leaves Powertools and its running group together without moving its own row again', () => {
@@ -884,6 +890,23 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
     assert.equal(updBody.ok, true);
     assert.equal(updBody.status.running, false);
     assert.equal(updBody.status.stage, 'idle');
+
+    // 驗證 /i18n.js 與雙語 /api/doctor?lang=en 端點
+    const i18nRes = await fetch(`http://127.0.0.1:${port}/i18n.js`);
+    assert.equal(i18nRes.status, 200);
+    const i18nJs = await i18nRes.text();
+    assert.match(i18nJs, /__computerUseI18n/);
+    assert.doesNotMatch(i18nJs, /^\s*export\s+\{/m);
+    assert.doesNotThrow(() => new Script(i18nJs, { filename: 'i18n.js' }));
+
+    const docEnRes = await fetch(`http://127.0.0.1:${port}/api/doctor?lang=en`, {
+      headers: { 'x-sidecar-token': token },
+    });
+    assert.equal(docEnRes.status, 200);
+    const docEn = await docEnRes.json();
+    assert.equal(docEn.ok, true);
+    assert.equal(docEn.report.locale, 'en');
+    assert.equal(docEn.report.checks.find(c => c.id === 'os')?.label, 'Operating System');
   } finally {
     sidecar.shutdown();
     rmSync(dir, { recursive: true, force: true });
@@ -893,9 +916,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.2.0' });
-    assert.equal(res.version, '2.2.0');
-    assert.equal(res.zipName, 'computer-use-v2.2.0.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.3.0' });
+    assert.equal(res.version, '2.3.0');
+    assert.equal(res.zipName, 'computer-use-v2.3.0.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 
@@ -907,7 +930,7 @@ test('build-release packages clean plugin files with matching SHA-256 and valida
     const relPaths = collectReleaseFiles('.').map(f => f.relPath);
     assert.ok(relPaths.includes('plugin.json'));
     assert.ok(relPaths.includes('README.md'));
-    assert.ok(relPaths.includes('README_EN.md'));
+    assert.ok(relPaths.includes('README_ZH-TW.md'));
     assert.ok(relPaths.every(p => !p.startsWith('.git/') && !p.startsWith('dist/') && !p.includes('__pycache__')));
 
     assert.throws(() => buildReleasePackage({ outDir: dir, expectedTag: 'v9.9.9' }), /不一致/);
@@ -970,34 +993,83 @@ test('readLocalMainBundle reads /main.js over http with ETag support and rejects
   await assert.rejects(() => readLocalMainBundle('not-a-url'), /僅支援本機 Antigravity 介面/);
 });
 
-test('checkPluginUpdate compares local and remote manifest versions cleanly', async () => {
+test('checkPluginUpdate compares local, remote, and cua-driver versions cleanly', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-upd-check-'));
+  const driverHtml = [
+    '<a href="/trycua/cua/releases/tag/nightly-cua-driver-rs-v0.99.0-nightly.20261212.1">nightly</a>',
+    '<a href="/trycua/cua/releases/tag/cua-driver-v9.9.9">swift</a>',
+    '<a href="/trycua/cua/releases/tag/cua-driver-rs-v0.75.0-rc.1">rc</a>',
+    '<a href="/trycua/cua/releases/tag/cua-driver-rs-v0.73.7">prev</a>',
+    '<a href="/trycua/cua/releases/tag/cua-driver-rs-v0.74.0">latest</a>',
+  ].join('\n');
+  const mockFetch = pluginVer => async url => {
+    if (String(url).includes('github.com/trycua/cua/releases')) {
+      return { ok: true, text: async () => driverHtml };
+    }
+    return { ok: true, json: async () => ({ version: pluginVer }) };
+  };
   try {
     writeFileSync(join(dir, 'plugin.json'), JSON.stringify({ name: 'computer-use', version: '2.1.4' }));
 
     const newer = await checkPluginUpdate({
       pluginRoot: dir,
-      fetchImpl: async () => ({ ok: true, json: async () => ({ version: '2.2.0' }) }),
+      driverVersion: '0.73.7',
+      fetchImpl: mockFetch('2.2.0'),
     });
     assert.equal(newer.ok, true);
     assert.equal(newer.currentVersion, '2.1.4');
     assert.equal(newer.latestVersion, '2.2.0');
     assert.equal(newer.hasUpdate, true);
+    assert.equal(newer.driverVersion, '0.73.7');
+    assert.equal(newer.latestDriverVersion, '0.74.0');
+    assert.equal(newer.driverHasUpdate, true);
 
     const same = await checkPluginUpdate({
       pluginRoot: dir,
-      fetchImpl: async () => ({ ok: true, json: async () => ({ version: '2.1.4' }) }),
+      driverVersion: '0.74.0',
+      fetchImpl: mockFetch('2.1.4'),
     });
     assert.equal(same.hasUpdate, false);
+    assert.equal(same.latestDriverVersion, '0.74.0');
+    assert.equal(same.driverHasUpdate, false);
 
     const offline = await checkPluginUpdate({
       pluginRoot: dir,
+      driverVersion: '0.73.7',
       fetchImpl: async () => { throw new Error('offline'); },
     });
     assert.equal(offline.ok, true);
     assert.equal(offline.hasUpdate, false);
+    assert.equal(offline.driverHasUpdate, false);
     assert.match(offline.error, /offline/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('bilingual i18n resolves auto system locales and localizes mention & health checks', async () => {
+  assert.equal(normalizeUiLanguage('zh-Hant-TW'), 'zh-TW');
+  assert.equal(normalizeUiLanguage('en-US'), 'en');
+  assert.equal(normalizeUiLanguage('auto'), 'auto');
+  assert.equal(resolveUiLocale('auto', 'en-US'), 'en');
+  assert.equal(resolveUiLocale('auto', 'ja-JP'), 'en');
+  assert.equal(resolveUiLocale('auto', 'zh-TW'), 'zh-TW');
+  assert.equal(resolveUiLocale('auto', 'zh-CN'), 'zh-TW');
+  assert.equal(resolveUiLocale('en', 'zh-TW'), 'en');
+  assert.equal(resolveUiLocale('zh-TW', 'en-US'), 'zh-TW');
+
+  assert.equal(tUi('en', 'tab.settings'), 'Appearance & Behavior');
+  assert.equal(tUi('zh-TW', 'tab.settings'), '外觀與行為');
+  assert.equal(tUi('en', 'pill.chrome.connected', { count: 4 }), 'Chrome · 4 Tabs');
+
+  assert.equal(chromeMentionConnectOffer('approval-required', 'en').label, 'Connect Chrome');
+  assert.equal(chromeMentionConnectOffer('not-enabled', 'en').actionable, false);
+
+  const report = await runHealthChecks({
+    locale: 'en',
+    home: tmpdir(),
+    env: { ...process.env, LOCALAPPDATA: tmpdir(), ANTIGRAVITY_CDP_PORT_FILE: join(tmpdir(), 'missing-agy-port') },
+  });
+  assert.equal(report.locale, 'en');
+  assert.equal(report.checks.find(c => c.id === 'os')?.label, 'Operating System');
 });

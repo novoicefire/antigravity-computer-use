@@ -13,19 +13,26 @@ import { listLiveTargets, readChromeCdpEndpoint } from './lib/targets.mjs';
 import { createChromeTabDiscovery } from './lib/chrome-discovery.mjs';
 import { startRemoteDebuggingApproval } from './lib/chrome-allow.mjs';
 import { checkPluginUpdate, createUpdateManager, PLUGIN_ROOT, runHealthChecks } from './lib/doctor.mjs';
+import { normalizeUiLanguage, resolveUiLocale } from './lib/i18n.mjs';
 import { startCdpNativeHost } from './lib/cdp-host.mjs';
 
 const THIS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PANEL_HTML_PATH = join(THIS_DIR, 'ui', 'panel.html');
+const I18N_PATH = join(THIS_DIR, 'lib', 'i18n.mjs');
 
 function readPluginVersion() {
   try {
     const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8')
       .replace(/^\s*\/\/.*$/gm, '');
-    return JSON.parse(raw).version || '2.0.1';
+    return JSON.parse(raw).version || '2.3.0';
   } catch {
-    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.1.0';
+    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.3.0';
   }
+}
+
+function buildPanelI18nScript() {
+  const code = readFileSync(I18N_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
+  return `globalThis.__computerUseI18n = (() => {\n${code}\nreturn { UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };\n})();\n`;
 }
 
 function loadPreloadJs(env = process.env) {
@@ -109,13 +116,19 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
   });
 
   const authorized = (req, url) => {
-    if (url.pathname === '/preload.js' || url.pathname === '/') return true;
+    if (url.pathname === '/preload.js' || url.pathname === '/i18n.js' || url.pathname === '/') return true;
     if (!cleanToken) return true;
     const rawHeader = req.headers['x-sidecar-token'];
     const provided = String((Array.isArray(rawHeader) ? rawHeader[0] : rawHeader) || url.searchParams.get('token') || '');
     const a = Buffer.from(provided, 'utf8');
     const b = Buffer.from(cleanToken, 'utf8');
     return a.length === b.length && timingSafeEqual(a, b);
+  };
+
+  const resolveRequestLocale = (req, url) => {
+    const explicit = normalizeUiLanguage(url.searchParams.get('lang'), '');
+    if (explicit === 'zh-TW' || explicit === 'en') return explicit;
+    return resolveUiLocale(settingsStore.get().uiLanguage, String(req.headers['accept-language'] || ''));
   };
 
   let server = null;
@@ -131,6 +144,11 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
         if (req.method === 'GET' && url.pathname === '/preload.js') {
           res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
           res.end(preloadJs);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/i18n.js') {
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(buildPanelI18nScript());
           return;
         }
         if (req.method === 'GET' && url.pathname === '/') {
@@ -173,7 +191,8 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/doctor') {
-          const report = await runHealthChecks({ env, chromeDiscovery, cdpConnected: cdpHost.getStatus().connected });
+          const locale = resolveRequestLocale(req, url);
+          const report = await runHealthChecks({ env, chromeDiscovery, cdpConnected: cdpHost.getStatus().connected, locale });
           sendJson(res, 200, { ok: true, report });
           return;
         }
@@ -183,16 +202,20 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/update/check') {
-          sendJson(res, 200, await checkPluginUpdate());
+          const force = url.searchParams.get('force') === '1';
+          const locale = resolveRequestLocale(req, url);
+          sendJson(res, 200, await checkPluginUpdate({ force, locale }));
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/update/status') {
-          sendJson(res, 200, { ok: true, status: updateManager.getStatus() });
+          const locale = resolveRequestLocale(req, url);
+          sendJson(res, 200, { ok: true, status: updateManager.getStatus(locale) });
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/update') {
           const body = await readJsonBody(req);
-          const status = updateManager.start({ upgradeDriver: Boolean(body.upgradeDriver) });
+          const locale = resolveRequestLocale(req, url);
+          const status = updateManager.start({ upgradeDriver: Boolean(body.upgradeDriver), locale });
           sendJson(res, 200, { ok: true, status });
           return;
         }

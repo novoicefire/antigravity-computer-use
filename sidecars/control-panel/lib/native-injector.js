@@ -29,6 +29,7 @@
   let disposed = false;
   let seq = 1;
   let settings = {
+    uiLanguage: 'auto',
     glowEnabled: true,
     glowColor: 'auto',
     cursorColor: 'auto',
@@ -42,6 +43,13 @@
     autoUpdateEnabled: true,
     autoUpdateIntervalHours: 6,
     ...(cfg.settings || {}),
+  };
+
+  const getLocale = () => resolveUiLocale(settings.uiLanguage, globalThis.navigator?.language || '');
+  const settingsListeners = new Set();
+  const subscribeSettings = listener => {
+    settingsListeners.add(listener);
+    return () => settingsListeners.delete(listener);
   };
 
   const pendingRpc = new Map();
@@ -100,13 +108,14 @@
   async function connectChromeFromMention() {
     if (chromeConnectInFlight) return;
     chromeConnectInFlight = true;
-    showMentionToast('正在連線 Chrome，並點擊「允許」…');
+    const loc = getLocale();
+    showMentionToast(tUi(loc, 'mention.toastConnecting'));
     try {
       await hostCall('targets.connectChrome');
       const refreshed = refreshOpenComputerUseMention();
-      showMentionToast(refreshed ? 'Chrome 已連線。' : 'Chrome 已連線。再輸入 @ 即可選擇分頁。');
+      showMentionToast(tUi(loc, refreshed ? 'mention.toastConnected' : 'mention.toastConnectedHint'));
     } catch (err) {
-      showMentionToast(err?.message || 'Chrome 連線未完成。若還看得到「允許遠端偵錯嗎？」，再按一次「允許」。');
+      showMentionToast(err?.message || tUi(loc, 'toast.chromeFailed'));
     } finally {
       chromeConnectInFlight = false;
     }
@@ -320,15 +329,16 @@
     return (async () => {
       if (disposed || !settings.mentionMenuEnabled) return [];
       try {
+        const loc = getLocale();
         const { prefix, term } = stripCategoryPrefix(rawTerm.includes(':') ? rawTerm : `cu:${rawTerm}`);
         const lower = term.toLowerCase();
         const data = await hostCall('targets.listMaterialized', {
           includeDesktopWindows: Boolean(settings.mentionShowDesktopWindows),
         });
         const items = [];
-        const connectOffer = chromeMentionConnectOffer(data?.chromeState);
+        const connectOffer = chromeMentionConnectOffer(data?.chromeState, loc);
         if (connectOffer && chromeMentionKindVisible('chrome-connect', prefix)) {
-          const hay = `${connectOffer.label} ${connectOffer.description} chrome 連線 允許`.toLowerCase();
+          const hay = `${connectOffer.label} ${connectOffer.description} chrome connect allow 連線 允許`.toLowerCase();
           if (!lower || hay.includes(lower)) {
             items.push({
               value: '__cu_connect_chrome__',
@@ -341,29 +351,33 @@
           }
         }
 
+        const untitledTab = tUi(loc, 'targets.untitledTab');
+        const viewingPrefix = tUi(loc, 'targets.viewingPrefix');
         for (const tab of data?.tabs || []) {
           if (!tab?.uri || !chromeMentionKindVisible('chrome-tab', prefix)) continue;
-          const hay = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current 瀏覽中' : ''}`.toLowerCase();
+          const hay = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current active 瀏覽中' : ''}`.toLowerCase();
           if (lower && !hay.includes(lower)) continue;
           items.push({
             value: tab.id || tab.uri,
-            label: `${tab.viewing ? '● ' : ''}${tab.title || '未命名分頁'}`,
-            description: `${tab.viewing ? '目前瀏覽中 · ' : ''}${tab.domain || tab.url || ''}`,
+            label: `${tab.viewing ? '● ' : ''}${tab.title || untitledTab}`,
+            description: `${tab.viewing ? viewingPrefix : ''}${tab.domain || tab.url || ''}`,
             iconUri: tab.faviconUrl || 'chrome_product',
             uri: tab.uri,
           });
         }
 
         if (settings.mentionShowDesktopWindows && chromeMentionKindVisible('window', prefix)) {
+          const untitledWin = tUi(loc, 'targets.untitledWin');
+          const minTag = tUi(loc, 'mention.minimizedTag');
           for (const win of data?.windows || []) {
             if (!win?.uri) continue;
-            const label = win.title || '未命名視窗';
+            const label = win.title || untitledWin;
             const hay = `${label} ${win.processName || ''} ${win.pid || ''}`.toLowerCase();
             if (lower && !hay.includes(lower)) continue;
             items.push({
               value: win.id || win.uri,
               label,
-              description: `${win.processName || 'App'} · PID ${win.pid}${win.minimized ? ' (已最小化)' : ''}`,
+              description: `${win.processName || 'App'} · PID ${win.pid}${win.minimized ? minTag : ''}`,
               iconUri: win.iconUrl || 'computer',
               uri: win.uri,
             });
@@ -407,7 +421,7 @@
       trigger: 'cu',
       categoryLabel: 'Computer Use',
       categoryIconUri: 'computer',
-      description: '瀏覽 Chrome 分頁與桌面視窗',
+      description: tUi(getLocale(), 'mention.categoryDesc'),
       supportsMultiWord: true,
       query: term => buildDynamicMentionItems(term),
     };
@@ -477,11 +491,12 @@
         return {
           label: 'Computer Use',
           icon: renderCuIcon('monitor', 14),
-          description: { text: '瀏覽 Chrome 分頁與桌面視窗' },
+          description: { text: tUi(getLocale(), 'mention.categoryDesc') },
         };
       }
 
       filterOptions(items, rawQuery) {
+        const loc = getLocale();
         const { prefix, term } = stripCategoryPrefix(rawQuery);
         const lower = term.toLowerCase();
         const filtered = (Array.isArray(items) ? items : []).filter(opt => {
@@ -496,10 +511,10 @@
         for (const opt of filtered) {
           opt.sectionHeader = undefined;
           if ((opt._cuKind === 'chrome-tab' || opt._cuKind === 'chrome-connect') && !taggedTab) {
-            opt.sectionHeader = 'Chrome 分頁';
+            opt.sectionHeader = tUi(loc, 'mention.sectionTabs');
             taggedTab = true;
           } else if (opt._cuKind === 'window' && !taggedWin) {
-            opt.sectionHeader = 'Windows 桌面視窗';
+            opt.sectionHeader = tUi(loc, 'mention.sectionWins');
             taggedWin = true;
           }
         }
@@ -509,49 +524,54 @@
       async fetchOptions(rawQuery) {
         if (disposed || !settings.mentionMenuEnabled) return [];
         try {
+          const loc = getLocale();
           const data = await hostCall('targets.listMaterialized', {
             includeDesktopWindows: Boolean(settings.mentionShowDesktopWindows),
           });
           const options = [];
-          const connectOffer = chromeMentionConnectOffer(data?.chromeState);
+          const connectOffer = chromeMentionConnectOffer(data?.chromeState, loc);
           if (connectOffer) {
             const iconEl = renderCuIcon('globe', 14);
             const opt = new MentionItem(createFileScope(''), [], connectOffer.description, connectOffer.label, iconEl);
             opt._cuKind = 'chrome-connect';
-            opt._cuSearchText = `${connectOffer.label} ${connectOffer.description} chrome 連線 允許`.toLowerCase();
+            opt._cuSearchText = `${connectOffer.label} ${connectOffer.description} chrome connect allow 連線 允許`.toLowerCase();
             if (connectOffer.actionable) opt.action = () => { void connectChromeFromMention(); };
             else opt.disabled = true;
             options.push(opt);
           }
 
+          const untitledTab = tUi(loc, 'targets.untitledTab');
+          const viewingPrefix = tUi(loc, 'targets.viewingPrefix');
           for (const tab of data?.tabs || []) {
             if (!tab?.uri) continue;
-            const label = `${tab.viewing ? '● ' : ''}${tab.title || '未命名分頁'}`;
-            const desc = `${tab.viewing ? '目前瀏覽中 · ' : ''}${tab.domain || tab.url || ''}`;
+            const label = `${tab.viewing ? '● ' : ''}${tab.title || untitledTab}`;
+            const desc = `${tab.viewing ? viewingPrefix : ''}${tab.domain || tab.url || ''}`;
             const iconEl = R.createElement(TargetIcon, { src: tab.faviconUrl, size: 14 });
             const hoverCard = {
               icon: iconEl,
-              title: tab.title || '未命名分頁',
-              subtitle: tab.viewing ? '● 目前正在瀏覽的 Chrome 分頁' : '背景開啟中的 Chrome 分頁',
+              title: tab.title || untitledTab,
+              subtitle: tUi(loc, tab.viewing ? 'mention.subActive' : 'mention.subBg'),
               description: tab.url || '',
             };
             const opt = new MentionItem(createFileScope(tab.uri), [], desc, label, iconEl, undefined, hoverCard);
             opt._cuKind = 'chrome-tab';
-            opt._cuSearchText = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current 瀏覽中' : ''}`.toLowerCase();
+            opt._cuSearchText = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current active 瀏覽中' : ''}`.toLowerCase();
             options.push(opt);
           }
 
           if (settings.mentionShowDesktopWindows) {
+            const untitledWin = tUi(loc, 'targets.untitledWin');
+            const minTag = tUi(loc, 'mention.minimizedTag');
             for (const win of data?.windows || []) {
               if (!win?.uri) continue;
-              const label = win.title || '未命名視窗';
-              const desc = `${win.processName || 'App'} · PID ${win.pid}${win.minimized ? ' (已最小化)' : ''}`;
+              const label = win.title || untitledWin;
+              const desc = `${win.processName || 'App'} · PID ${win.pid}${win.minimized ? minTag : ''}`;
               const iconEl = R.createElement(TargetIcon, { src: win.iconUrl, fallback: 'window', size: 14 });
               const hoverCard = {
                 icon: iconEl,
                 title: label,
-                subtitle: `應用程式：${win.processName || 'App'} (PID ${win.pid})`,
-                description: `視窗識別碼：window_id=${win.window_id || win.hwnd}`,
+                subtitle: tUi(loc, 'mention.winAppSub', { app: win.processName || 'App', pid: win.pid }),
+                description: tUi(loc, 'mention.winIdDesc', { id: win.window_id || win.hwnd }),
               };
               const opt = new MentionItem(createFileScope(win.uri), [], desc, label, iconEl, undefined, hoverCard);
               opt._cuKind = 'window';
@@ -693,6 +713,47 @@
         border: 1px solid var(--border);
         border-radius: var(--nux-radius-pill, 9999px);
         padding: 2px 9px;
+      }
+      .cu-lang-pill {
+        min-height: 24px;
+        padding: 2px 10px;
+        border-radius: var(--nux-radius-pill, 9999px);
+        border: 1px solid var(--cu-card-bd);
+        background: var(--cu-card-bg);
+        color: var(--muted-foreground);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 140ms var(--cu-ease), color 140ms var(--cu-ease);
+      }
+      .cu-lang-pill:hover { color: var(--foreground); background: var(--cu-pill-sec); }
+      .cu-lang-seg {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 3px;
+        border-radius: var(--nux-radius-pill, 9999px);
+        background: var(--background);
+        border: 1px solid var(--cu-card-bd);
+      }
+      .cu-lang-opt {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        font-weight: 500;
+        min-height: 28px;
+        padding: 3px 11px;
+        border-radius: var(--nux-radius-pill, 9999px);
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 140ms var(--cu-ease), color 140ms var(--cu-ease);
+      }
+      .cu-lang-opt[aria-pressed="true"] {
+        background: var(--cu-pill-sec);
+        color: var(--foreground);
+        border-color: var(--cu-card-bd);
       }
       .cu-page-tabs {
         display: inline-flex;
@@ -1232,6 +1293,7 @@
     renderTargetIcon: (src, fallback) => R.createElement(TargetIcon, { src, fallback }),
     hostCall,
     getInitialSettings: () => ({ ...settings }),
+    subscribeSettings,
     onAttachTarget: item => attachMaterializedTarget(item),
   });
 
@@ -1487,8 +1549,15 @@
     applySettings(next) {
       if (next && typeof next === 'object') {
         settings = { ...settings, ...next };
+        if (registeredDyn && settings.mentionMenuEnabled && !disposed && registeredDyn.providers.has('cu')) {
+          registeredDyn.providers.set('cu', createDynamicCuProvider());
+          notifyDynamicListeners(registeredDyn, dynKeepAliveListener);
+        }
         nudgeMentionCategoriesMemo();
         syncUI();
+        for (const fn of [...settingsListeners]) {
+          try { fn({ ...settings }); } catch {}
+        }
       }
     },
     attachMaterializedTarget,
