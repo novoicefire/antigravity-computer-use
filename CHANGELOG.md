@@ -3,6 +3,26 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.1.4] - 2026-12-12
+
+### 修正
+
+- 修正於 Antigravity v2.40.0（本機介面改由 `http://127.0.0.1:<port>` 提供服務）環境下，Sidecar 無法掛載視窗、導致左側欄入口與 `@cu:` 選單不顯示的問題（Fixes #1）。
+  - `cdp-host.mjs` 新增並匯出 `isLoopbackHubUrl`，同時支援 `https:` 與帶明確埠號的本機 `http:` 位址（排除帶帳密或無埠號位址）。
+  - 匯出 `readLocalMainBundle`，僅於 `https:` 時傳入 `rejectUnauthorized: false`，於 `http:` 時改用 `node:http` 的 `get`，並對不合法來源安全拒絕。
+  - `attachTarget` 探測新增宿主頁面識別（`globalThis.createFileRoute || globalThis.electronNative || globalThis.sshRemote`），避免誤注入內建瀏覽器開啟的其他本機開發伺服器網頁。
+  - `poll()` 於找不到可連線視窗時明確寫入 `lastError`，不再靜默無錯誤訊息。
+- `tests/test_sidecar.mjs` 補齊 `isLoopbackHubUrl` 與 HTTP/ETag `readLocalMainBundle` 單元測試，並與 `agy-powertools` v2.20.4 完成實機並存驗證。
+
+### Fixed
+
+- Fixed Sidecar failing to attach on Antigravity v2.40.0 where the local UI switched from `https://127.0.0.1` to `http://127.0.0.1:<port>`, causing missing sidebar and `@cu:` entries (Fixes #1).
+  - Added and exported `isLoopbackHubUrl` in `cdp-host.mjs` to accept both `https:` and explicit-port `http:` loopback origins (rejecting credentials or missing/zero ports).
+  - Exported `readLocalMainBundle` with safe invalid-URL rejection, using `node:http` for `http:` and passing `rejectUnauthorized: false` only for `https:`.
+  - Added a host-app probe guard (`globalThis.createFileRoute || globalThis.electronNative || globalThis.sshRemote`) in `attachTarget` to avoid injecting into unrelated local dev server pages opened in the built-in browser.
+  - Set an explicit `lastError` in `poll()` when no attachable Antigravity window is found.
+- Added unit tests for `isLoopbackHubUrl` and HTTP/ETag `readLocalMainBundle` in `tests/test_sidecar.mjs`, and verified live coexistence with `agy-powertools` v2.20.4.
+
 ## [2.1.3] - 2026-12-09
 
 ### 修正

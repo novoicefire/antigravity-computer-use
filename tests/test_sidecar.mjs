@@ -27,7 +27,13 @@ import {
   injectDebugArg,
   removeDebugArg,
 } from '../sidecars/control-panel/lib/launcher.mjs';
-import { buildInjectedBundle, extractDeclaredNames, startCdpNativeHost } from '../sidecars/control-panel/lib/cdp-host.mjs';
+import {
+  buildInjectedBundle,
+  extractDeclaredNames,
+  isLoopbackHubUrl,
+  readLocalMainBundle,
+  startCdpNativeHost,
+} from '../sidecars/control-panel/lib/cdp-host.mjs';
 import { readChromeFavicons } from '../sidecars/control-panel/lib/chrome-favicons.mjs';
 import { createChromeTabDiscovery } from '../sidecars/control-panel/lib/chrome-discovery.mjs';
 import { chromeMentionConnectOffer, chromeMentionKindVisible } from '../sidecars/control-panel/lib/chrome-mention.mjs';
@@ -877,9 +883,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.3' });
-    assert.equal(res.version, '2.1.3');
-    assert.equal(res.zipName, 'computer-use-v2.1.3.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.1.4' });
+    assert.equal(res.version, '2.1.4');
+    assert.equal(res.zipName, 'computer-use-v2.1.4.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 
@@ -898,4 +904,58 @@ test('build-release packages clean plugin files with matching SHA-256 and valida
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('isLoopbackHubUrl accepts local http (with port) and https URLs and rejects others', () => {
+  for (const url of [
+    'http://127.0.0.1:50125/c/abc',
+    'http://localhost:5000/',
+    'http://[::1]:5000/',
+    'https://127.0.0.1:5000/',
+    'https://localhost/',
+  ]) {
+    assert.equal(isLoopbackHubUrl(url), true, url);
+  }
+
+  for (const url of [
+    'http://localhost/',
+    'http://localhost:0/',
+    'http://127.0.0.1/',
+    'http://user@127.0.0.1:5000/',
+    'https://example.com/',
+    'ws://127.0.0.1:5000/',
+    'file:///c/abc',
+    'not-a-url',
+  ]) {
+    assert.equal(isLoopbackHubUrl(url), false, url);
+  }
+});
+
+test('readLocalMainBundle reads /main.js over http with ETag support and rejects invalid origins', async t => {
+  const etag = '"main-v240"';
+  const body = 'var cuDemo = 42;';
+  const server = createHttpServer((req, res) => {
+    assert.equal(req.url, '/main.js');
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/javascript', ETag: etag });
+    res.end(body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const first = await readLocalMainBundle(origin);
+  assert.equal(first.status, 200);
+  assert.equal(first.source, body);
+
+  const cached = await readLocalMainBundle(origin, { 'If-None-Match': etag });
+  assert.equal(cached.status, 304);
+
+  await assert.rejects(() => readLocalMainBundle('http://127.0.0.1'), /僅支援本機 Antigravity 介面/);
+  await assert.rejects(() => readLocalMainBundle('https://example.com'), /僅支援本機 Antigravity 介面/);
+  await assert.rejects(() => readLocalMainBundle('not-a-url'), /僅支援本機 Antigravity 介面/);
 });

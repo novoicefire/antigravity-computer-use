@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { get as httpsGet } from 'node:https';
+import { get as httpGet } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -41,13 +42,36 @@ export function extractDeclaredNames(source) {
   return [...new Set([...String(source || '').matchAll(/(?:\b(?:var|const|let)\s+|[,;])([A-Za-z_$][\w$]*)\s*=/g)].map(m => m[1]))];
 }
 
-function readLocalMainBundle(origin, headers = {}) {
-  const url = new URL('/main.js', origin);
-  if (url.protocol !== 'https:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+export function isLoopbackHubUrl(input) {
+  let url;
+  try {
+    url = input instanceof URL ? input : new URL(String(input || ''));
+  } catch {
+    return false;
+  }
+  return Boolean(
+    !url.username &&
+    !url.password &&
+    ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+    (url.protocol === 'https:' || (url.protocol === 'http:' && Number(url.port) > 0))
+  );
+}
+
+export function readLocalMainBundle(origin, headers = {}) {
+  let url;
+  try {
+    url = new URL('/main.js', origin);
+  } catch {
     return Promise.reject(new Error('僅支援本機 Antigravity 介面'));
   }
+  if (!isLoopbackHubUrl(url)) {
+    return Promise.reject(new Error('僅支援本機 Antigravity 介面'));
+  }
+  const isHttps = url.protocol === 'https:';
+  const get = isHttps ? httpsGet : httpGet;
+  const options = isHttps ? { rejectUnauthorized: false, headers } : { headers };
   return new Promise((resolvePromise, reject) => {
-    const req = httpsGet(url, { rejectUnauthorized: false, headers }, res => {
+    const req = get(url, options, res => {
       if (res.statusCode === 304) {
         res.resume();
         resolvePromise({ status: 304, headers: res.headers });
@@ -303,11 +327,11 @@ export function startCdpNativeHost({
       await client.send('Runtime.addBinding', { name: HOST_BINDING });
 
       const probe = await client.send('Runtime.evaluate', {
-        expression: '({ href: location.href, origin: location.origin, hasRoot: Boolean(document.querySelector("#root")) })',
+        expression: '({ href: location.href, origin: location.origin, hasRoot: Boolean(document.querySelector("#root")), hasHostApp: Boolean(globalThis.createFileRoute || globalThis.electronNative || globalThis.sshRemote) })',
         returnByValue: true,
       });
       const info = probe?.result?.value || {};
-      if (!info.origin || info.origin === 'null' || !info.hasRoot) {
+      if (!info.origin || info.origin === 'null' || !info.hasRoot || !info.hasHostApp) {
         client.close();
         clients.delete(target.id);
         return;
@@ -375,8 +399,7 @@ export function startCdpNativeHost({
 
       for (const target of Array.isArray(list) ? list : []) {
         if (target?.type !== 'page') continue;
-        const url = String(target.url || '');
-        if (!/^https:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\//i.test(url)) continue;
+        if (!isLoopbackHubUrl(target.url)) continue;
         validIds.add(target.id);
         if (!clients.has(target.id)) {
           await attachTarget(target);
@@ -389,7 +412,11 @@ export function startCdpNativeHost({
           clients.delete(id);
         }
       }
-      if (clients.size > 0) lastError = '';
+      if (clients.size > 0) {
+        lastError = '';
+      } else if (!lastError) {
+        lastError = '找不到可連線的 Antigravity 視窗';
+      }
       syncRuntimeFile();
     } catch (err) {
       lastError = err?.message || String(err);
