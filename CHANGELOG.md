@@ -3,6 +3,20 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.3.2] - 2026-12-13
+
+### 新增與改進
+
+- **全新 2D 美漫貼紙風格外掛圖示 (`assets/logo.png`)**：
+  - 以高辨識度的 2D 粗線條普普漫畫貼紙風格 `512×512` 透明 PNG（`assets/logo.png`）取代舊版 `assets/logo.svg`，呈現穿出分層視窗點擊閃電目標的手繪手套動態視覺，並保留潔淨白色刀模邊框以兼顧深淺背景對比。
+  - 同步更新 `plugin.json`、[README.md](./README.md) 與 [README_ZH-TW.md](./README_ZH-TW.md) 的標誌引用，並將專案首頁圖示尺寸調整為 `96×96`。
+
+### Added & Improved
+
+- **New 2D Comic-Sticker Plugin Logo (`assets/logo.png`)**:
+  - Replaced legacy `assets/logo.svg` with a crisp `512×512` transparent-background 2D pop-art comic sticker PNG (`assets/logo.png`) featuring a dynamic gloved pointer bursting through layered browser panels with a clean white die-cut edge for high contrast on both dark and light themes.
+  - Updated `plugin.json`, [README.md](./README.md), and [README_ZH-TW.md](./README_ZH-TW.md) to reference `assets/logo.png` (displayed at `96×96` in README headers).
+
 ## [2.3.1] - 2026-12-13
 
 ### 新增與改進

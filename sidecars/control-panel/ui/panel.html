@@ -725,7 +725,7 @@
         <span>Computer Use</span>
       </div>
       <div class="brand-meta">
-        <a id="ver-pill" class="ver-pill" href="https://github.com/novoicefire/antigravity-computer-use/releases" target="_blank" rel="noopener noreferrer" data-i18n-title="ver.releasesTitle" title="View release notes on GitHub">v2.3.1</a>
+        <a id="ver-pill" class="ver-pill" href="https://github.com/novoicefire/antigravity-computer-use/releases" target="_blank" rel="noopener noreferrer" data-i18n-title="ver.releasesTitle" title="View release notes on GitHub">v2.3.2</a>
         <button id="btn-lang-quick" class="lang-pill" type="button" title="Switch language (English / 繁體中文)" aria-label="Switch language (English / 繁體中文)">繁中</button>
       </div>
     </div>
@@ -1037,7 +1037,7 @@
       let currentLocale = i18n.resolveUiLocale('auto', navigator.language);
       let cdpAttached = false;
       let latestTargets = { tabs: [], windows: [] };
-      let latestVersion = '2.3.1';
+      let latestVersion = '2.3.2';
       let latestUpdateInfo = null;
       let latestUpdateStatus = null;
       let checkingUpdateNow = false;
@@ -1883,7 +1883,7 @@
           const res = await fetch(apiUrl('/api/state'), { headers: apiHeaders() });
           const data = await res.json();
           if (!data.ok) return;
-          latestVersion = data.version || '2.3.1';
+          latestVersion = data.version || '2.3.2';
           const verPill = document.getElementById('ver-pill');
           if (verPill) {
             verPill.textContent = `v${latestVersion}`;

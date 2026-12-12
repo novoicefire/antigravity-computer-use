@@ -101,7 +101,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
   }
 
   return function ComputerUseManagementPage() {
-    const initialVer = String(globalThis.__computerUseConfig?.version || '2.3.1');
+    const initialVer = String(globalThis.__computerUseConfig?.version || '2.3.2');
     const [tab, setTab] = R.useState('settings');
     const [version, setVersion] = R.useState(initialVer);
     const [cdpConnected, setCdpConnected] = R.useState(false);

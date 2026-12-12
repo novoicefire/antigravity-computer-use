@@ -1,6 +1,6 @@
 <!-- Computer Use Plugin Documentation (English): Installation, Chrome remote debugging, usage guide, updates, and configuration reference -->
 <div align="center">
-  <img src="assets/logo.svg" width="72" height="72" alt="Computer Use Logo" />
+  <img src="assets/logo.png" width="96" height="96" alt="Computer Use Logo" />
   <h1>Antigravity Computer Use</h1>
   <p><strong>Background Windows desktop &amp; logged-in Chrome automation plugin for Google Antigravity</strong></p>
   <p>Preserves your physical mouse and window focus, native <code>@cu:</code> tab &amp; window picker, unified control panel, high-DPI neon window glow, 60 FPS tab-aware guard, and background remote-debugging approval</p>
@@ -158,7 +158,7 @@ Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `set
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.3.1)
+├── plugin.json                         # Plugin manifest & version (v2.3.2)
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # High-DPI glow border, 60 FPS tab guard, hot-reload settings & ID self-healing
@@ -181,6 +181,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.3.2**: Replaced legacy `assets/logo.svg` with a custom 2D pop-art comic-sticker `512×512` transparent PNG (`assets/logo.png`) across `plugin.json` and the bilingual READMEs.
 - **v2.3.1**: Added a bilingual **About & Links** card (GitHub repo, Releases, Report Issue) at the bottom of System & Updates and made the header version pill clickable to open Releases.
 - **v2.3.0**: Added full English / Traditional Chinese bilingual UI (`Auto` / `繁體中文` / `English`, defaulting to `Auto` with zero Chinese flash on non-Chinese systems and a header quick-toggle pill synced across left & right panels, `@cu:`, and diagnostics), promoted English `README.md` (`README_ZH-TW.md` for Traditional Chinese) with English `plugin.json` prompts & target files, and added upstream `cua-driver-rs-v*` version detection so upgrade buttons only appear when updates exist.
 - **v2.2.0**: Redesigned both the left `/computer-use` page and right Sidecar panel to match Antigravity 2.40's native pill & card UI (Live Targets default on the right, Appearance default on the left), adding a Windows 11 live preview card, per-window flash locate, async update check & progress bar, Undo on reset, and full WCAG 2.2 keyboard/ARIA support; also fixed the 4-corner solid square glow artifact via exact rounded-rectangle SDF (`_corner_d_from_outer`).

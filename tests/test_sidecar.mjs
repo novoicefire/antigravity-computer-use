@@ -919,9 +919,9 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.3.1' });
-    assert.equal(res.version, '2.3.1');
-    assert.equal(res.zipName, 'computer-use-v2.3.1.zip');
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.3.2' });
+    assert.equal(res.version, '2.3.2');
+    assert.equal(res.zipName, 'computer-use-v2.3.2.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 
@@ -932,6 +932,7 @@ test('build-release packages clean plugin files with matching SHA-256 and valida
 
     const relPaths = collectReleaseFiles('.').map(f => f.relPath);
     assert.ok(relPaths.includes('plugin.json'));
+    assert.ok(relPaths.includes('assets/logo.png'));
     assert.ok(relPaths.includes('README.md'));
     assert.ok(relPaths.includes('README_ZH-TW.md'));
     assert.ok(relPaths.every(p => !p.startsWith('.git/') && !p.startsWith('dist/') && !p.includes('__pycache__')));
