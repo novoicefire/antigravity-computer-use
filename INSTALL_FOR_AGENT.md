@@ -3,7 +3,7 @@
 
 # Antigravity Agent 自動安裝手冊
 
-適用於 Antigravity 與其他具備本機命令執行能力的 AI Agent。若使用者請您從 `https://github.com/novoicefire/antigravity-computer-use` 安裝、設定或更新 **`computer-use`** 外掛，請依下列 v2.1.0 步驟執行。
+適用於 Antigravity 與其他具備本機命令執行能力的 AI Agent。若使用者請您從 `https://github.com/novoicefire/antigravity-computer-use` 安裝、設定或更新 **`computer-use`** 外掛，請依下列步驟執行。
 
 ## 前置條件與安全規範
 

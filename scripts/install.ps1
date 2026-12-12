@@ -1,16 +1,20 @@
 ﻿# Computer Use 外掛一鍵自動安裝腳本：自動檢查並補齊相依環境、Clone/更新外掛至 Antigravity 並執行健檢
-param(
-    [string]$RepoUrl = "https://github.com/novoicefire/antigravity-computer-use.git",
-    [string]$Branch = "main",
-    [string]$PluginDir = (Join-Path $env:USERPROFILE ".gemini\config\plugins\computer-use"),
-    [switch]$SkipWinget,
-    [switch]$SkipDoctor
-)
+& {
+    param(
+        [string]$RepoUrl = "https://github.com/novoicefire/antigravity-computer-use.git",
+        [string]$Branch = "main",
+        [string]$PluginDir = (Join-Path $env:USERPROFILE ".gemini\config\plugins\computer-use"),
+        [switch]$SkipWinget,
+        [switch]$SkipDoctor
+    )
 
-$ErrorActionPreference = "Stop"
+    $ErrorActionPreference = "Stop"
 
-if ($env:CUA_SKIP_WINGET -eq "1") { $SkipWinget = $true }
-if ($env:CUA_SKIP_DOCTOR -eq "1") { $SkipDoctor = $true }
+    if ($env:CUA_REPO_URL) { $RepoUrl = $env:CUA_REPO_URL }
+    if ($env:CUA_BRANCH) { $Branch = $env:CUA_BRANCH }
+    if ($env:CUA_PLUGIN_DIR) { $PluginDir = $env:CUA_PLUGIN_DIR }
+    if ($env:CUA_SKIP_WINGET -eq "1") { $SkipWinget = $true }
+    if ($env:CUA_SKIP_DOCTOR -eq "1") { $SkipDoctor = $true }
 
 function Write-Step {
     param([string]$Message)
@@ -189,9 +193,10 @@ Write-Host "  2. Open Computer Use -> Environment Check to verify native integra
 Write-Host "  3. To use Chrome tabs, enable remote debugging in Chrome 144+ at chrome://inspect/#remote-debugging."
 Write-Host "     Open Computer Use -> Live Targets -> Connect Chrome. The plugin clicks Allow on the remote-debugging dialog."
 
-$tutorialSkill = Join-Path $PluginDir "skills\computer-use-guide\SKILL.md"
-if ($isFirstInstall -and (Test-Path -LiteralPath $tutorialSkill -PathType Leaf)) {
+    $tutorialSkill = Join-Path $PluginDir "skills\computer-use-guide\SKILL.md"
+    if ($isFirstInstall -and (Test-Path -LiteralPath $tutorialSkill -PathType Leaf)) {
+        Write-Host ""
+        Write-Host "First-install tutorial command: /computer-use-guide"
+    }
     Write-Host ""
-    Write-Host "First-install tutorial command: /computer-use-guide"
-}
-Write-Host ""
+} @args

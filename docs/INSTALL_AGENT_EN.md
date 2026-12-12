@@ -3,7 +3,7 @@
 
 # Automated Installation Guide for Antigravity Agents
 
-If a user asked you to install, set up, or update the **`computer-use`** plugin from `https://github.com/novoicefire/antigravity-computer-use`, follow these v2.1.0 steps.
+If a user asked you to install, set up, or update the **`computer-use`** plugin from `https://github.com/novoicefire/antigravity-computer-use`, follow these steps.
 
 ## Prerequisites & Safety Rules
 - Target OS: **Windows 10 or 11** with Google Antigravity installed. The installer uses `winget` for missing dependencies. Node.js 22.15+ LTS is recommended. Chrome 144 or later is required for Chrome tab integration.

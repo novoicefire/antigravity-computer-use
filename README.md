@@ -39,7 +39,7 @@
 | **原生 `@` 與 `@cu:` 目標選擇器** | 在聊天框輸入 `@` 選擇 **Computer Use**（或直接輸入 `@cu:`），即時顯示帶真實網站 / 程式圖示與 `● 瀏覽中` 標記的 Chrome 分頁與 Windows 桌面視窗。Chrome 還沒連上時，同一清單會出現「連線 Chrome」，點下去就連線，不會把文字插進對話框。選取目標後以原生 `@` 標籤插入，不汙染 `rules/`。 |
 | **統一設定與控制台面板** | 同時提供左側導覽欄「**Computer Use**」中央全頁控制台與右側 Sidecar 輔助面板，支援光暈顏色／停留秒數／截圖排除熱載入、光暈預覽、環境健檢、即時目標與一鍵更新。 |
 | **高 DPI 光暈 ＋ 60 FPS 防漏守衛** | 依螢幕 DPI 自適應渲染雙向圓角霓虹外框（`agy-cursor` → `#4CCCE0`）並釘在目標視窗 Z-Order 正上方；60 FPS（`<16ms`）監控分頁標題，切走或開新分頁瞬間隱藏外框與游標。 |
-| **Chrome 遠端偵錯自動授權** | **v2.1.0 起**：點擊「連線 Chrome」或 `chrome-devtools` 等待授權時，外掛會透過 `cua-driver` 在背景自動點擊 Chrome「允許遠端偵錯嗎？」的「**允許**」（不影響網站權限彈窗，設 `CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。 |
+| **Chrome 遠端偵錯自動授權** | 點擊「連線 Chrome」或 `chrome-devtools` 等待授權時，外掛會透過 `cua-driver` 在背景自動點擊 Chrome「允許遠端偵錯嗎？」的「**允許**」（不影響網站權限彈窗，設 `CUA_AUTO_ALLOW_DEBUGGING=0` 可改回手動）。 |
 | **CDP 救援通道 (`<canvas>`)** | 內建零依賴本機 CDP WebSocket 救援通道（`bin/cua_cdp_rescue.py`），在多視窗 `heuristic` 限制或 Chrome 遠端桌面等 `<canvas>` 畫面自動切換背景座標操控與截圖。 |
 | **檔案存取與 Git 自動更新** | 支援透過 `browser_download` / `browser_set_input_files` 無痛上傳下載，並內建安全護欄的背景 `git pull --ff-only` 自動更新。 |
 
@@ -47,7 +47,7 @@
 
 ## 安裝與啟用
 
-> **系統需求**：Windows 10 / 11、Google Antigravity、Google Chrome（建議 144+，僅用桌面功能可不開 Chrome）。缺少 Git、Python 3.12（含 `py`）、Node.js LTS（建議 22.15+）或 `cua-driver` 時，安裝腳本會自動補齊。
+> **系統需求**：Windows 10 / 11、Google Antigravity、Google Chrome（建議 144+，僅用桌面功能可不開 Chrome）。缺少 Git、Python 3.10+（自動安裝 3.12 含 `py`）、Node.js LTS（建議 22.15+）或 `cua-driver` 時，安裝腳本會自動補齊。
 
 ### 方式一：讓 Antigravity 代理全自動安裝（推薦）
 

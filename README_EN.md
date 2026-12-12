@@ -39,7 +39,7 @@
 | **Native `@` &amp; `@cu:` Target Picker** | Type `@` and select **Computer Use** (or type `@cu:`) to pick open Chrome tabs and Windows desktop windows. When Chrome is not connected, the same list shows **Connect Chrome**; choosing it starts the connection instead of inserting text. |
 | **Unified Control Panel** | Provides both a left-sidebar **Computer Use** page and a right-hand Sidecar auxiliary pane with hot-reloaded glow/cursor settings, live glow preview, environment health checks, live targets, and one-click updates. |
 | **High-DPI Glow &amp; 60 FPS Tab Guard** | Renders DPI-scaled inner/outer rounded neon borders (`agy-cursor` → `#4CCCE0`) pinned strictly above the target window's Z-order; monitors Chrome's active tab title at 60 FPS (`<16ms`) and hides overlays immediately when switching away. |
-| **Background Chrome Debug Approval** | **New in v2.1.0**: When connecting to Chrome or while `chrome-devtools` waits for authorization, the plugin clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog in the background without moving your mouse (never clicks Deny or web page permission prompts; set `CUA_AUTO_ALLOW_DEBUGGING=0` to disable). |
+| **Background Chrome Debug Approval** | When connecting to Chrome or while `chrome-devtools` waits for authorization, the plugin clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog in the background without moving your mouse (never clicks Deny or web page permission prompts; set `CUA_AUTO_ALLOW_DEBUGGING=0` to disable). |
 | **CDP Rescue Channel (`<canvas>`)** | Zero-dependency local CDP WebSocket rescue (`bin/cua_cdp_rescue.py`) seamlessly takes over background coordinate input and `Page.captureScreenshot` when multi-window `heuristic` limits or `<canvas>` apps (like Chrome Remote Desktop) occur. |
 | **File Transfers &amp; Git Auto-Update** | Supports seamless `browser_download` / `browser_set_input_files` transfers and guarded background `git pull --ff-only` updates. |
 
@@ -47,7 +47,7 @@
 
 ## Installation & Setup
 
-> **Requirements**: Windows 10 or 11, Google Antigravity, and Google Chrome (144+ recommended for Chrome tab integration; Windows desktop features work standalone). Missing Git, Python 3.12 (`py -3`), Node.js LTS (22.15+ recommended), or `cua-driver` are installed automatically.
+> **Requirements**: Windows 10 or 11, Google Antigravity, and Google Chrome (144+ recommended for Chrome tab integration; Windows desktop features work standalone). Missing Git, Python 3.10+ (installs 3.12 with `py -3` if missing), Node.js LTS (22.15+ recommended), or `cua-driver` are installed automatically.
 
 ### Option 1: Let Antigravity Install It (Recommended)
 
