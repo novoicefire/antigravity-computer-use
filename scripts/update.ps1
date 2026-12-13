@@ -2,50 +2,56 @@
 param(
     [string]$PluginDir = (Join-Path $env:USERPROFILE ".gemini\config\plugins\computer-use"),
     [string]$Branch = "main",
+    [ValidateSet("plugin","driver","all")]
+    [string]$Mode = "plugin",
     [switch]$UpgradeDriver,
     [switch]$SkipDoctor
 )
 
 $ErrorActionPreference = "Stop"
 
-if ($env:CUA_UPGRADE_DRIVER -eq "1") { $UpgradeDriver = $true }
+if ($UpgradeDriver -or (-not $PSBoundParameters.ContainsKey("Mode") -and $env:CUA_UPGRADE_DRIVER -eq "1")) { $Mode = "all" }
 
 Write-Host "=== Antigravity Computer Use Updater ===" -ForegroundColor Cyan
 
-if (-not (Test-Path (Join-Path $PluginDir ".git"))) {
-    throw "Plugin directory '$PluginDir' is not a git repository. Run scripts/install.ps1 to convert it to a git-managed install."
+if ($Mode -ne "driver") {
+    if (-not (Test-Path (Join-Path $PluginDir ".git"))) {
+        throw "Plugin directory '$PluginDir' is not a git repository. Run scripts/install.ps1 to convert it to a git-managed install."
+    }
+
+    $currentBranch = (& git -C $PluginDir branch --show-current)
+    if ($LASTEXITCODE -ne 0 -or $currentBranch -cne $Branch) { throw "Expected branch '$Branch', found '$currentBranch'. No changes made." }
+    $dirty = (& git -C $PluginDir status --porcelain)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to check the plugin working tree." }
+    if ($dirty) {
+        Write-Host "Local uncommitted changes detected in ${PluginDir}:" -ForegroundColor Yellow
+        $dirty | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+        throw "Aborting update to protect your local changes. Please commit or 'git stash' them first."
+    }
+
+    $beforeRev = (& git -C $PluginDir rev-parse --short HEAD)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to identify the installed revision." }
+    Write-Host "Current revision: $beforeRev"
+    Write-Host "Fetching latest updates from origin/$Branch..." -ForegroundColor Cyan
+    & git -C $PluginDir fetch --tags origin
+    if ($LASTEXITCODE -ne 0) { throw "Unable to fetch updates from origin." }
+
+    $behindCount = (& git -C $PluginDir rev-list --count "HEAD..origin/$Branch")
+    if ($LASTEXITCODE -ne 0) { throw "Unable to compare HEAD with origin/$Branch." }
+    if ([int]$behindCount -gt 0) {
+        Write-Host "Incoming commits ($behindCount):" -ForegroundColor Green
+        & git -C $PluginDir log --oneline "HEAD..origin/$Branch"
+        & git -C $PluginDir pull --ff-only origin $Branch
+        if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward to origin/$Branch. Review the local branch before retrying." }
+        $afterRev = (& git -C $PluginDir rev-parse --short HEAD)
+        if ($LASTEXITCODE -ne 0) { throw "Unable to verify the revision after updating." }
+        Write-Host "Updated successfully: $beforeRev -> $afterRev" -ForegroundColor Green
+    } else {
+        Write-Host "No incoming commits from origin/$Branch (installed revision $beforeRev)." -ForegroundColor Green
+    }
 }
 
-$dirty = (& git -C $PluginDir status --porcelain)
-if ($LASTEXITCODE -ne 0) { throw "Unable to check the plugin working tree." }
-if ($dirty) {
-    Write-Host "Local uncommitted changes detected in ${PluginDir}:" -ForegroundColor Yellow
-    $dirty | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
-    throw "Aborting update to protect your local changes. Please commit or 'git stash' them first."
-}
-
-$beforeRev = (& git -C $PluginDir rev-parse --short HEAD)
-if ($LASTEXITCODE -ne 0) { throw "Unable to identify the installed revision." }
-Write-Host "Current revision: $beforeRev"
-Write-Host "Fetching latest updates from origin/$Branch..." -ForegroundColor Cyan
-& git -C $PluginDir fetch --tags origin
-if ($LASTEXITCODE -ne 0) { throw "Unable to fetch updates from origin." }
-
-$behindCount = (& git -C $PluginDir rev-list --count "HEAD..origin/$Branch")
-if ($LASTEXITCODE -ne 0) { throw "Unable to compare HEAD with origin/$Branch." }
-if ([int]$behindCount -gt 0) {
-    Write-Host "Incoming commits ($behindCount):" -ForegroundColor Green
-    & git -C $PluginDir log --oneline "HEAD..origin/$Branch"
-    & git -C $PluginDir pull --ff-only origin $Branch
-    if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward to origin/$Branch. Review the local branch before retrying." }
-    $afterRev = (& git -C $PluginDir rev-parse --short HEAD)
-    if ($LASTEXITCODE -ne 0) { throw "Unable to verify the revision after updating." }
-    Write-Host "Updated successfully: $beforeRev -> $afterRev" -ForegroundColor Green
-} else {
-    Write-Host "No incoming commits from origin/$Branch (installed revision $beforeRev)." -ForegroundColor Green
-}
-
-if ($UpgradeDriver) {
+if ($Mode -ne "plugin") {
     Write-Host ""
     Write-Host "Upgrading cua-driver binary..." -ForegroundColor Cyan
     $prevNoConnect = $env:CUA_DRIVER_NO_CONNECT

@@ -6,7 +6,7 @@
 If a user asked you to install, set up, or update the **`computer-use`** plugin from `https://github.com/novoicefire/antigravity-computer-use`, follow these steps.
 
 ## Prerequisites & Safety Rules
-- Target OS: **Windows 10 or 11** with Google Antigravity installed. The installer uses `winget` for missing dependencies. Node.js 22.15+ LTS is recommended. Chrome 144 or later is required for Chrome tab integration.
+- Target OS: **Windows 10 or 11** with Google Antigravity installed. The installer uses `winget` for missing dependencies. Node.js 22.15+ with WebSocket support and Python 3.10+ are required. Chrome 144 or later is required for Chrome tab integration.
 - Do **NOT** create an NTFS junction or symlink for `~/.gemini/config/plugins/computer-use` — Antigravity's plugin loader skips junctions. Clone directly into `%USERPROFILE%\.gemini\config\plugins\computer-use`.
 - Do **NOT** hand-edit `~/.gemini/config/config.json` to enable plugins; direct the user to `[computer-use](customization://computer-use)` if toggling is needed.
 - Always run the `cua-driver` installer with `CUA_DRIVER_NO_CONNECT=1` so it does not prompt interactively.

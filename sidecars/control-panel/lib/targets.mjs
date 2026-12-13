@@ -2,7 +2,12 @@
 // 並於使用者點選時在 plugin_data/computer-use/targets/ 按需寫入精簡目標檔供原生 File Mention 使用。
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import { utimesSync } from 'node:fs';
+
+const execFileAsync = promisify(execFile);
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,7 +15,7 @@ import { probeChromeHttp } from './chrome-discovery.mjs';
 import { readChromeFavicons } from './chrome-favicons.mjs';
 import { getPluginDataDir } from './settings.mjs';
 
-const TARGETS_MAX_FILES = 40;
+const lastCleanup = new Map();
 const TARGETS_TTL_MS = 24 * 60 * 60 * 1000;
 
 const SKIP_WINDOW_CLASSES = new Set([
@@ -69,8 +74,14 @@ export function readTabBindingsCache({ env = process.env, home = homedir() } = {
   try {
     if (!existsSync(cachePath)) return { tabs: [] };
     const parsed = JSON.parse(readFileSync(cachePath, 'utf8'));
-    if (Array.isArray(parsed?.tabs)) return parsed;
-    if (Array.isArray(parsed)) return { tabs: parsed };
+    const source = parsed?.tabs ?? parsed;
+    const tabs = Array.isArray(source) ? source : Object.entries(source || {})
+      .filter(([, row]) => row && typeof row === 'object')
+      .map(([tab_id, row]) => ({ ...row, tab_id }));
+    const age = Date.now() - Number(parsed?.updatedAt);
+    const liveTabs = parsed?.schemaVersion === 2 && age >= 0 && age < 30000 && Array.isArray(parsed.liveTabs)
+      ? parsed.liveTabs.filter(t => t?.tab_id && t.target_id && t.url) : [];
+    return {tabs, liveTabs};
   } catch {}
   return { tabs: [] };
 }
@@ -102,7 +113,18 @@ function normalizeTitleForMatch(title) {
     .toLowerCase();
 }
 
-export function enumerateWindowsDesktopWindows({ includeBrowsers = false, includeIcons = true } = {}) {
+const enumerations = new Map();
+export function enumerateWindowsDesktopWindows(options = {}) {
+  const key = [!!options.includeBrowsers, options.includeIcons !== false].join(':');
+  const entry = enumerations.get(key);
+  if (entry && entry.until > Date.now()) return entry.promise;
+  const next = { until: Infinity };
+  next.promise = enumerateOnce(options).finally(() => { next.until = Date.now() + 750; });
+  enumerations.set(key, next);
+  return next.promise;
+}
+
+async function enumerateOnce({ includeBrowsers = false, includeIcons = true } = {}) {
   if (process.platform !== 'win32') return { windows: [], activeChromeTitles: new Set(), activeChromeWindows: [] };
 
   const psScript = `
@@ -231,7 +253,7 @@ $items | ConvertTo-Json -Compress -Depth 3
 `;
 
   try {
-    const res = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+    const res = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 4000,
@@ -241,9 +263,9 @@ $items | ConvertTo-Json -Compress -Depth 3
         CU_ICON_SKIP_PROCESSES: [...SKIP_PROCESS_NAMES, ...(includeBrowsers ? [] : ['chrome', 'msedge'])].join(','),
         CU_ICON_SKIP_CLASSES: [...SKIP_WINDOW_CLASSES].join(','),
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 12 * 1024 * 1024,
     });
-    if (res.error || res.status !== 0 || !res.stdout?.trim()) {
+    if (!res.stdout?.trim()) {
       return { windows: [], activeChromeTitles: new Set(), activeChromeWindows: [] };
     }
     const raw = JSON.parse(res.stdout.trim());
@@ -299,18 +321,21 @@ $items | ConvertTo-Json -Compress -Depth 3
 export async function fetchChromeTabs({ env = process.env, home = homedir(), activeChromeTitles = null, activeChromeWindows = [], chromeDiscovery } = {}) {
   const endpoint = readChromeCdpEndpoint({ env, home });
   const cache = readTabBindingsCache({ env, home });
-  const cacheByUrl = new Map();
-  const cacheByTitle = new Map();
-  for (const item of cache.tabs || []) {
-    if (item?.url) cacheByUrl.set(item.url, item);
-    if (item?.title) cacheByTitle.set(String(item.title).trim().toLowerCase(), item);
-  }
-
+  const bindings = cache.liveTabs || [];
   const { state, targets: rawTargets } = await (chromeDiscovery?.list(endpoint) ?? probeChromeHttp(endpoint));
   const cdpReachable = state === 'connected';
 
   const tabs = [];
   if (cdpReachable) {
+    const pages = rawTargets.filter(p => p?.type === 'page');
+    const titleCount = new Map();
+    const pageCount = new Map();
+    const pairKey = p => JSON.stringify([p.url,p.title]);
+    for (const page of pages) {
+      const key = normalizeTitleForMatch(page.title);
+      titleCount.set(key,(titleCount.get(key) || 0)+1);
+      pageCount.set(pairKey(page),(pageCount.get(pairKey(page)) || 0)+1);
+    }
     let idx = 0;
     for (const item of rawTargets) {
       if (item?.type !== 'page') continue;
@@ -318,18 +343,16 @@ export async function fetchChromeTabs({ env = process.env, home = homedir(), act
       if (!url || url.startsWith('devtools://') || url.startsWith('chrome-extension://')) continue;
       idx += 1;
       const title = String(item.title || 'Untitled Tab').trim();
-      const cached = cacheByUrl.get(url) || cacheByTitle.get(title.toLowerCase()) || {};
       const normTitle = normalizeTitleForMatch(title);
-      const viewing = Boolean(
-        activeChromeTitles &&
-          normTitle &&
-          [...activeChromeTitles].some(ct => ct === normTitle || ct.includes(normTitle) || normTitle.includes(ct))
-      );
-      const matchedWin =
-        activeChromeWindows.find(w => w.cleanTitle && (w.cleanTitle === normTitle || w.cleanTitle.includes(normTitle))) ||
-        activeChromeWindows[0] ||
-        null;
-
+      const uniqueTitle = normTitle && titleCount.get(normTitle) === 1;
+      const matching = activeChromeWindows.filter(w => w.cleanTitle === normTitle);
+      const matchedWin = uniqueTitle && matching.length === 1 ? matching[0] : null;
+      const viewing = Boolean(matchedWin && activeChromeTitles?.has(normTitle));
+      const exact = bindings.filter(t => item.id && (t.cdpTargetId || t.cdp_target_id) === item.id);
+      const candidates = exact.length ? exact : bindings.filter(t =>
+        !t.cdpTargetId && !t.cdp_target_id && t.url === url && t.title === title &&
+        pageCount.get(pairKey(item)) === 1);
+      const cached = candidates.length === 1 ? candidates[0] : {};
       tabs.push({
         kind: 'chrome-tab',
         id: `tab-${item.id || idx}`,
@@ -340,35 +363,15 @@ export async function fetchChromeTabs({ env = process.env, home = homedir(), act
         faviconUrl: String(item.faviconUrl || cached.faviconUrl || cached.favicon || ''),
         cdpTargetId: String(item.id || ''),
         target_id: String(cached.target_id || ''),
-        tab_id: String(cached.tab_id || item.id || ''),
+        tab_id: String(cached.tab_id || ''),
         pid: cached.pid || matchedWin?.pid || null,
         window_id: cached.window_id || (matchedWin ? String(matchedWin.hwnd) : ''),
         viewing,
       });
     }
-  } else if (Array.isArray(cache.tabs) && cache.tabs.length > 0) {
-    // 若 Chrome CDP 暫不可讀，優雅退回 proxy 寫入的 tab_bindings_cache.json
-    cache.tabs.forEach((cached, i) => {
-      const url = String(cached.url || '').trim();
-      const title = String(cached.title || 'Untitled Tab').trim();
-      tabs.push({
-        kind: 'chrome-tab',
-        id: `tab-${cached.tab_id || i + 1}`,
-        index: i + 1,
-        title,
-        url,
-        domain: safeDomain(url),
-        faviconUrl: String(cached.faviconUrl || cached.favicon || ''),
-        cdpTargetId: '',
-        target_id: String(cached.target_id || ''),
-        tab_id: String(cached.tab_id || ''),
-        pid: cached.pid || null,
-        window_id: String(cached.window_id || ''),
-        viewing: Boolean(cached.viewing),
-      });
-    });
   }
 
+  // Historical records never imply that a tab is open.
   if (cdpReachable) {
     const icons = await readChromeFavicons(endpoint, tabs.map(tab => tab.url));
     for (const tab of tabs) {
@@ -387,7 +390,7 @@ export async function fetchChromeTabs({ env = process.env, home = homedir(), act
 }
 
 export async function listLiveTargets({ includeDesktopWindows = true, env = process.env, home = homedir(), chromeDiscovery } = {}) {
-  const desktop = enumerateWindowsDesktopWindows({ includeIcons: includeDesktopWindows });
+  const desktop = await enumerateWindowsDesktopWindows({ includeIcons: includeDesktopWindows });
   const chrome = await fetchChromeTabs({
     env,
     home,
@@ -436,7 +439,7 @@ export function cleanupStaleTargetFiles(targetsDir = getTargetsDir(), now = Date
   try {
     if (!existsSync(targetsDir)) return 0;
     const files = readdirSync(targetsDir)
-      .filter(name => name.endsWith('.md'))
+      .filter(name => /^(chrome-tab|win)-.+-[a-f0-9]{24}\.md$/.test(name))
       .map(name => {
         const full = join(targetsDir, name);
         let mtimeMs = 0;
@@ -444,12 +447,11 @@ export function cleanupStaleTargetFiles(targetsDir = getTargetsDir(), now = Date
           mtimeMs = statSync(full).mtimeMs;
         } catch {}
         return { name, full, mtimeMs };
-      })
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      });
 
     let removed = 0;
-    files.forEach((entry, index) => {
-      if (index >= TARGETS_MAX_FILES || (now - entry.mtimeMs) > TARGETS_TTL_MS) {
+    files.forEach(entry => {
+      if ((now - entry.mtimeMs) > TARGETS_TTL_MS) {
         try {
           unlinkSync(entry.full);
           removed += 1;
@@ -470,15 +472,9 @@ export function materializeTargetFile(target, { dataDir = getPluginDataDir() } =
   mkdirSync(targetsDir, { recursive: true });
 
   const isTab = target.kind === 'chrome-tab';
-  const idHint = String(target.tab_id || target.cdpTargetId || target.window_id || target.hwnd || '').replace(/[^a-zA-Z0-9]/g, '').slice(-6);
   const slugBase = isTab
     ? makeTargetSlug('chrome-tab', `${target.domain || ''}-${target.title || ''}`, 'page')
     : makeTargetSlug('win', `${target.processName || ''}-${target.title || ''}`, 'window');
-  const slug = idHint ? `${slugBase}-${idHint.toLowerCase()}` : slugBase;
-
-  const fileName = `${slug}.md`;
-  const filePath = join(targetsDir, fileName);
-
   let content = '';
   if (isTab) {
     const lines = [
@@ -516,8 +512,21 @@ export function materializeTargetFile(target, { dataDir = getPluginDataDir() } =
     content = lines.join('\n');
   }
 
-  writeFileSync(filePath, content, 'utf8');
-  cleanupStaleTargetFiles(targetsDir);
+  // Immutable references: reordering or reopening a tab cannot retarget a draft.
+  const digest = createHash('sha256').update(content).digest('hex').slice(0, 24);
+  const fileName = `${slugBase}-${digest}.md`;
+  const filePath = join(targetsDir, fileName);
+  if (existsSync(filePath)) {
+    const now = new Date();
+    utimesSync(filePath, now, now);
+  } else {
+    writeFileSync(filePath, content, {encoding:'utf8',flag:'wx'});
+  }
+  const now = Date.now();
+  if (now - (lastCleanup.get(targetsDir) || 0) > 60000) {
+    cleanupStaleTargetFiles(targetsDir, now);
+    lastCleanup.set(targetsDir, now);
+  }
 
   return {
     fileName,

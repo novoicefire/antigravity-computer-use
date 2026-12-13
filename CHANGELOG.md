@@ -3,6 +3,54 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.4.0] - 2026-12-13
+
+### 介面與標誌
+
+新版 512 × 512 透明圖示以螢幕和橘色游標呈現電腦操控功能。中英文 README 使用獨立的「AI // COMPUTER-USE for Antigravity」封面，最大顯示寬度為 400 px。
+
+### 16 項修正與改進
+
+1. 優先以識別碼比對 Chrome 分頁。遇到同名、同網址或焦點不明時，停止附加，避免選錯目標。
+2. 依內容為目標檔案命名並按閒置時間清理，避免第 41 個目標讓先前的引用失效。
+3. 清理和解除安裝時，僅移除產生清單與 SHA-256 均吻合的規則，保留使用者修改的檔案。
+4. 等待原生面板確認就緒，若掛載失敗則保留原因並重試。
+5. 讓 Python 與 Node.js 共用分頁綁定資料，區分歷史記錄與目前開啟的分頁。
+6. 可單獨更新外掛或 cua-driver，也能一起更新。更新外掛前會核對目錄與 Git 分支。
+7. 自動更新會重新讀取間隔設定，並正確套用環境變數與使用者設定。
+8. 加入 `@tab:` 和 `@win:` 篩選入口，保留 `@cu:` 及其他外掛已註冊的選單。
+9. 修正更新按鈕顯示條件，隱藏的按鈕不再接收操作。
+10. 合併重複的版本查詢，修正回應延遲時面板出錯或按鈕無法恢復的問題。
+11. 分別顯示外掛與驅動的查詢錯誤，避免把查詢失敗誤報為已是最新版。
+12. 左右面板都能追蹤另一側啟動的更新進度。
+13. 背景查詢視窗清單，減少重複刷新，並在清單改變時保留鍵盤焦點。
+14. 持續整合會在命令失敗時停止。發布前核對標籤、提交及版本，並保留既有發行版。
+15. 重載前核對外掛路徑、心跳、實例與程序識別碼，讓指定的 Sidecar 自行退出。
+16. 統一從 `plugin.json` 讀取版本。安裝與健檢會檢查 Python 3.10+、Node.js 22.15+ 和 WebSocket 支援。
+
+### Branding
+
+The new 512 × 512 transparent plugin icon pairs a monitor with an orange pointer. Both READMEs use a separate “AI // COMPUTER-USE for Antigravity” cover at up to 400 px wide.
+
+### 16 fixes and improvements
+
+1. Match Chrome tabs by ID first and stop attachment when duplicate tabs or ambiguous focus prevent a reliable match.
+2. Name target files by content and expire idle files so selecting a 41st target keeps earlier references valid.
+3. Preserve custom and edited rules during cleanup and uninstall by checking the generated file list and SHA-256 hashes.
+4. Wait for the native panel to report readiness, retain mount errors and retry failed mounts.
+5. Share tab bindings between Python and Node.js while keeping historical records separate from live tabs.
+6. Update the plugin, cua-driver or both. Check the plugin directory and Git branch before updating the plugin.
+7. Reload the automatic update interval and honor environment defaults and explicit settings.
+8. Add `@tab:` and `@win:` filters alongside `@cu:` and preserve other plugins’ menu entries.
+9. Show only applicable update actions and disable hidden controls.
+10. Share pending version checks and restore controls when responses arrive late.
+11. Report plugin and driver lookup failures separately so failed checks no longer appear up to date.
+12. Track updates from either panel, including jobs started in the other panel.
+13. Query windows asynchronously, skip redundant refreshes and preserve keyboard focus when targets change.
+14. Stop CI on command failures, verify the release tag against the commit and version, and prevent overwriting releases.
+15. Check the plugin path, heartbeat, instance ID and PID before asking the selected Sidecar to exit on reload.
+16. Read the version from `plugin.json` and check for Python 3.10+, Node.js 22.15+ and WebSocket support during installation and diagnostics.
+
 ## [2.3.2] - 2026-12-13
 
 ### 新增與改進

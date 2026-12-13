@@ -19,15 +19,24 @@ if ((Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path $launcherMj
 }
 
 # 2. 清理舊版自動產生的 chrome-tab-*.md 規則檔
-$rulesDir = Join-Path $env:USERPROFILE ".gemini\config\rules"
-if (Test-Path $rulesDir) {
-    Get-ChildItem -Path $rulesDir -Filter "chrome-tab-*.md" -ErrorAction SilentlyContinue | ForEach-Object {
-        Remove-Item -Path $_.FullName -Force -ErrorAction SilentlyContinue
+$proxy = Join-Path $PluginDir "bin\cua_window_glow_proxy.py"
+$dataDir = Join-Path $env:USERPROFILE ".gemini\antigravity\plugin_data\computer-use"
+$ledger = Join-Path $dataDir "owned-rules.json"
+if (Test-Path -LiteralPath $ledger) {
+    if (-not (Test-Path -LiteralPath $proxy)) { throw "Cleanup helper not found. Keeping plugin data." }
+    $cleaned = $false
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 -B $proxy --cleanup-owned-rules
+        $cleaned = ($LASTEXITCODE -eq 0)
     }
+    if (-not $cleaned -and (Get-Command python -ErrorAction SilentlyContinue)) {
+        & python -B $proxy --cleanup-owned-rules
+        $cleaned = ($LASTEXITCODE -eq 0)
+    }
+    if (-not $cleaned) { throw "Rule cleanup failed. Keeping plugin data." }
 }
 
 # 3. 清理 plugin_data/computer-use（若指定 -KeepSettings 則保留 settings.json）
-$dataDir = Join-Path $env:USERPROFILE ".gemini\antigravity\plugin_data\computer-use"
 if (Test-Path $dataDir) {
     if ($KeepSettings) {
         Get-ChildItem -Path $dataDir -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne "settings.json" } | ForEach-Object {

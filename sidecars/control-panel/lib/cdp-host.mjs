@@ -15,7 +15,7 @@ import {
   writeRuntimeState,
 } from './settings.mjs';
 import { listLiveTargets, listMaterializedTargets, materializeTargetFile, readChromeCdpEndpoint } from './targets.mjs';
-import { checkPluginUpdate, createUpdateManager, PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './doctor.mjs';
+import { checkPluginUpdate, createUpdateManager, readLocalManifestVersion, PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './doctor.mjs';
 import { normalizeUiLanguage, resolveUiLocale } from './i18n.mjs';
 import { connectCdpWebSocket } from './cdp-client.mjs';
 import { getManualLaunchCommand, patchAntigravityShortcuts } from './launcher.mjs';
@@ -30,15 +30,6 @@ const HOST_BINDING = '__computerUseHost';
 const STARTUP_RETRY_MS = 200;
 const STARTUP_RETRY_WINDOW_MS = 10000;
 const WINDOW_POLL_MS = 3500;
-
-function readPluginVersion() {
-  try {
-    const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-    return JSON.parse(raw).version || '2.3.2';
-  } catch {
-    return '2.3.2';
-  }
-}
 
 export function extractDeclaredNames(source) {
   return [...new Set([...String(source || '').matchAll(/(?:\b(?:var|const|let)\s+|[,;])([A-Za-z_$][\w$]*)\s*=/g)].map(m => m[1]))];
@@ -165,7 +156,7 @@ export function buildInjectedBundle({ declaredNames, settings, panelUrl, version
   return [
     `globalThis.__computerUseConfig = ${JSON.stringify({
       bundleHash,
-      version: version || '2.3.2',
+      version: version || readLocalManifestVersion() || '—',
       settings,
       panelUrl,
       declaredNames,
@@ -194,10 +185,17 @@ export function startCdpNativeHost({
   env = process.env,
   chromeDiscovery,
   updateManager = createUpdateManager(),
+  instanceId,
 } = {}) {
-  const version = readPluginVersion();
+  const version = readLocalManifestVersion() || '—';
   const discoverNames = createSymbolCache(dataDir);
   const clients = new Map();
+  const failures = new Map();
+  const readiness = 'Boolean(globalThis.__computerUseNative?.isReady?.())';
+  const probeReady = async client => {
+    const response = await client.send('Runtime.evaluate', {expression: readiness, returnByValue:true});
+    return response?.result?.value === true;
+  };
   let stopped = false;
   const startupDeadline = Date.now() + STARTUP_RETRY_WINDOW_MS;
   let pollTimer;
@@ -207,6 +205,7 @@ export function startCdpNativeHost({
   const syncRuntimeFile = () => {
     const cur = settingsStore.get();
     writeRuntimeState({
+      instanceId, pluginRoot: PLUGIN_ROOT,
       cdpConnected: clients.size > 0,
       cdpPort: activePort,
       attachedWindows: clients.size,
@@ -241,6 +240,8 @@ export function startCdpNativeHost({
     let reply;
     try {
       const curSettings = settingsStore.get();
+      const reqLang = normalizeUiLanguage(req.locale, '');
+      const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
       if (req.method === 'targets.list') {
         const includeWindows = req.includeDesktopWindows ?? curSettings.mentionShowDesktopWindows;
         reply = { ok: true, data: await listLiveTargets({ includeDesktopWindows: Boolean(includeWindows), env, chromeDiscovery }) };
@@ -280,26 +281,16 @@ export function startCdpNativeHost({
           }),
         };
       } else if (req.method === 'doctor.run') {
-        const reqLang = normalizeUiLanguage(req.locale, '');
-        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
         reply = { ok: true, data: await runHealthChecks({ env, chromeDiscovery, cdpConnected: clients.size > 0, locale }) };
       } else if (req.method === 'launcher.patch') {
         reply = { ok: true, data: await patchAntigravityShortcuts({ env, dataDir }) };
       } else if (req.method === 'update.check') {
-        const reqLang = normalizeUiLanguage(req.locale, '');
-        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
         reply = { ok: true, data: await checkPluginUpdate({ force: Boolean(req.force), locale }) };
       } else if (req.method === 'update.start') {
-        const reqLang = normalizeUiLanguage(req.locale, '');
-        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
-        reply = { ok: true, data: updateManager.start({ upgradeDriver: Boolean(req.upgradeDriver), locale }) };
+        reply = { ok: true, data: updateManager.start({ mode: req.mode, upgradeDriver: Boolean(req.upgradeDriver), locale }) };
       } else if (req.method === 'update.status') {
-        const reqLang = normalizeUiLanguage(req.locale, '');
-        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
         reply = { ok: true, data: updateManager.getStatus(locale) };
       } else if (req.method === 'update.run') {
-        const reqLang = normalizeUiLanguage(req.locale, '');
-        const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
         reply = { ok: true, data: runPluginUpdate({ upgradeDriver: Boolean(req.upgradeDriver), locale }) };
       } else {
         reply = { ok: false, error: `未知操作: ${req.method}` };
@@ -321,19 +312,20 @@ export function startCdpNativeHost({
     let client;
     try {
       client = await connectCdpWebSocket(target.webSocketDebuggerUrl);
-    } catch {
+    } catch (err) {
+      failures.set(target.id, err.message);
       return;
     }
     if (stopped) {
       client.close();
       return;
     }
-    clients.set(target.id, client);
+    failures.delete(target.id);
 
     client.onEvent(evt => {
       if (evt.method === '__closed__') {
-        clients.delete(target.id);
-        syncRuntimeFile();
+        if (clients.get(target.id) === client) clients.delete(target.id);
+        if (!stopped) syncRuntimeFile();
         return;
       }
       if (evt.method === 'Runtime.bindingCalled' && evt.params?.name === HOST_BINDING) {
@@ -375,30 +367,31 @@ export function startCdpNativeHost({
         version,
       });
 
-      try {
-        await client.send('Page.addScriptToEvaluateOnNewDocument', { source });
-      } catch {}
-
-      const evalRes = await client.send('Runtime.evaluate', { expression: source });
-      if (evalRes?.exceptionDetails) {
-        lastError = evalRes.exceptionDetails.text || '注入腳本執行失敗';
-      } else {
-        lastError = '';
-      }
-      syncRuntimeFile();
+      // Probe each new document on poll. Avoid stacking startup scripts across retries.
+      const result = await client.send('Runtime.evaluate', { expression: source });
+      if (result?.exceptionDetails) throw new Error(result.exceptionDetails.text || 'Injection failed');
+      if (!await probeReady(client)) throw new Error('Native sidebar or @ menu not ready');
+      if (stopped || client.closed) { client.close(); return; }
+      clients.set(target.id, client);
+      failures.delete(target.id);
     } catch (err) {
-      lastError = err?.message || String(err);
+      failures.set(target.id, err?.message || String(err));
       client.close();
-      clients.delete(target.id);
-      syncRuntimeFile();
     }
   };
+
+  function detach(id) {
+    const client = clients.get(id);
+    clients.delete(id);
+    client?.close();
+  }
 
   const poll = async () => {
     if (stopped) return;
     try {
       const portFile = getAntigravityDevToolsPortFile({ env });
       if (!existsSync(portFile)) {
+        for (const id of clients.keys()) detach(id);
         activePort = null;
         lastError = 'DevToolsActivePort 不存在';
         syncRuntimeFile();
@@ -406,10 +399,15 @@ export function startCdpNativeHost({
       }
       const port = Number(readFileSync(portFile, 'utf8').split(/\r?\n/)[0]?.trim());
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        for (const id of clients.keys()) detach(id);
         activePort = null;
         lastError = '除錯埠號無效';
         syncRuntimeFile();
         return;
+      }
+      if (activePort !== port) {
+        for (const id of clients.keys()) detach(id);
+        failures.clear();
       }
       activePort = port;
       const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) });
@@ -421,6 +419,8 @@ export function startCdpNativeHost({
         if (target?.type !== 'page') continue;
         if (!isLoopbackHubUrl(target.url)) continue;
         validIds.add(target.id);
+        const current = clients.get(target.id);
+        if (current && !await probeReady(current).catch(() => false)) detach(target.id);
         if (!clients.has(target.id)) {
           await attachTarget(target);
         }
@@ -432,18 +432,17 @@ export function startCdpNativeHost({
           clients.delete(id);
         }
       }
-      if (clients.size > 0) {
-        lastError = '';
-      } else if (!lastError) {
-        lastError = '找不到可連線的 Antigravity 視窗';
-      }
+      for (const id of failures.keys()) if (!validIds.has(id)) failures.delete(id);
+      lastError = [...failures.values()].join(' | ') ||
+        (clients.size ? '' : '找不到可連線的 Antigravity 視窗');
       syncRuntimeFile();
     } catch (err) {
+      for (const id of clients.keys()) detach(id);
       lastError = err?.message || String(err);
       syncRuntimeFile();
     } finally {
       if (!stopped) {
-        const starting = clients.size === 0 && Date.now() < startupDeadline;
+        const starting = clients.size === 0 && !failures.size && Date.now() < startupDeadline;
         pollTimer = setTimeout(poll, starting ? STARTUP_RETRY_MS : WINDOW_POLL_MS);
         pollTimer.unref?.();
       }
@@ -466,21 +465,24 @@ export function startCdpNativeHost({
       if (clients.size === 0) {
         return { ok: false, materialized, reason: 'cdp-disconnected' };
       }
-      let attached = false;
-      for (const client of clients.values()) {
-        if (client.closed) continue;
-        try {
-          const res = await client.send('Runtime.evaluate', {
-            expression: `globalThis.__computerUseNative?.attachMaterializedTarget?.(${JSON.stringify(materialized)})`,
-            returnByValue: true,
-          });
-          if (res?.result?.value?.ok) {
-            attached = true;
-            break;
-          }
-        } catch {}
-      }
-      return { ok: attached, materialized };
+      // Require exactly one focused, visible host. Recheck the route and focus in
+      // the same evaluation that performs the insertion, or use clipboard fallback.
+      const focused = 'document.hasFocus() && document.visibilityState === "visible"';
+      const candidates = await Promise.all([...clients.values()].map(async client => {
+        const info = await client.send('Runtime.evaluate', {
+          expression: '(' + focused + ') ? location.href : null', returnByValue: true,
+        }).catch(() => null);
+        const href = info?.result?.value;
+        return typeof href === 'string' && href ? {client,href} : null;
+      }));
+      const matches = candidates.filter(Boolean);
+      if (matches.length !== 1) return {ok:false, materialized, reason:'ambiguous-composer'};
+      const {client,href} = matches[0];
+      const response = await client.send('Runtime.evaluate', {
+        expression: `(${focused}) && location.href === ${JSON.stringify(href)} && globalThis.__computerUseNative?.attachMaterializedTarget?.(${JSON.stringify(materialized)})`,
+        returnByValue: true,
+      }).catch(() => null);
+      return { ok: Boolean(response?.result?.value?.ok), materialized };
     },
     stop() {
       stopped = true;

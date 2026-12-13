@@ -108,11 +108,46 @@ class TestSharedSettingsHotReloadAndFallback(IsolatedProxyTestCase):
         self.assertTrue(proxy_mod.is_exclude_from_capture())
         self.assertEqual(proxy_mod.run_safe_auto_update(self._tmpdir.name, force=True)["status"], "disabled")
 
+    def test_unknown_and_manually_edited_rules_survive_cleanup(self):
+        from pathlib import Path
+        root = Path(self.proxy._rules_dir)
+        root.mkdir()
+        note = root / "chrome-tab-my-notes.md"
+        note.write_text("mine")
+        self.proxy._sync_chrome_tab_rules([{"title":"Demo","url":"https://example.invalid","viewing":True}])
+        current = root / "chrome-tab-current.md"
+        current.write_text(current.read_text(encoding="utf8")+"edited", encoding="utf8")
+        self.proxy._cleanup_legacy_chrome_tab_rules()
+        self.assertTrue(note.exists())
+        self.assertTrue(current.exists())
+        self.assertEqual(len(list(root.iterdir())), 2)
+
+    def test_rescue_requires_unique_identity(self):
+        import cua_cdp_rescue as rescue
+        manager = object.__new__(rescue.CdpHeuristicRescueManager)
+        pages = [dict(type="page", targetId=k, title="same", url="https://example.invalid") for k in "AB"]
+        with mock.patch.object(rescue, "discover_devtools_endpoint", return_value=("mock",1,"mock")), \
+             mock.patch.object(rescue, "MinimalCdpClient") as factory:
+            factory.return_value.call.return_value = {"targetInfos":pages, "sessionId":"fake"}
+            info = {"title":"same","url":"https://example.invalid"}
+            with self.assertRaisesRegex(RuntimeError,"ambiguous"):
+                manager._connect_and_attach_tab(info)
+            for order in (pages, list(reversed(pages))):
+                factory.return_value.call.return_value["targetInfos"] = order
+                self.assertEqual(manager._connect_and_attach_tab(dict(info, cdpTargetId="B"))[2]["targetId"],"B")
+
+    def test_reordered_duplicates_keep_exact_ids(self):
+        def pages(order):
+            return [dict(tab_id=k, target_id="x", title="demo", url="https://example.invalid/") for k in order]
+        first, second = pages("ab"), pages("ba")
+        self.proxy._assign_stable_ids_for_window(1, first)
+        self.proxy._assign_stable_ids_for_window(1, second)
+        self.assertEqual(first[0]["stable_id"], second[1]["stable_id"])
+
     def test_legacy_rules_sync_disabled_and_cleaned_when_sidecar_cdp_active(self) -> None:
         os.makedirs(self.proxy._rules_dir, exist_ok=True)
         stale_file = os.path.join(self.proxy._rules_dir, "chrome-tab-1-old.md")
-        with open(stale_file, "w", encoding="utf-8") as f:
-            f.write("stale")
+        proxy_mod.sync_owned_rules(self.proxy._rules_dir, {"chrome-tab-1-old.md": "stale"})
 
         self._write_plugin_json("settings.json", {"mentionMenuEnabled": True, "legacyRulesFallback": True})
         self._write_plugin_json(
@@ -326,9 +361,18 @@ class TestCoreProxyLogic(IsolatedProxyTestCase):
         self.assertTrue(proxy_mod.update_needs_process_restart(["sidecars/control-panel/lib/chrome-allow-locales.json"]))
         self.assertTrue(proxy_mod.update_needs_process_restart(["bin/cua_window_glow_proxy.py"]))
         self.assertTrue(proxy_mod.update_needs_process_restart(["mcp_config.json"]))
-        self.assertTrue(proxy_mod.sidecar_command_is_computer_use(r"node C:\plugin\sidecars\control-panel\main.mjs"))
-        self.assertFalse(proxy_mod.sidecar_command_is_computer_use(r"python C:\plugin\bin\cua_window_glow_proxy.py"))
+        with mock.patch.object(proxy_mod, "read_sidecar_runtime_state", return_value={
+            "pid": 123, "instanceId": "a"*36, "updatedAt": time.time()*1000, "pluginRoot": "some-other-copy"
+        }):
+            self.assertFalse(proxy_mod.request_sidecar_restart(self._tmpdir.name))
         self.assertFalse(proxy_mod.allow_click_is_active())
+
+    def test_update_interval_and_explicit_defaults(self):
+        with mock.patch.dict(os.environ, {"CUA_AUTO_UPDATE_INTERVAL_HOURS":"1","CUA_EXCLUDE_FROM_CAPTURE":"true"}):
+            self.assertEqual(proxy_mod.update_interval_seconds({"autoUpdateIntervalHours":6}),3600)
+            self.assertEqual(proxy_mod.update_interval_seconds({"autoUpdateIntervalHours":6,"explicitInterval":True}),21600)
+            self.assertEqual(proxy_mod.update_interval_seconds({"autoUpdateIntervalHours":0}),0)
+            self.assertTrue(proxy_mod.is_exclude_from_capture())
 
     def test_auto_update_guardrails_in_isolated_dir(self) -> None:
         with mock.patch.dict(os.environ, {"CUA_AUTO_UPDATE": "false"}, clear=False):

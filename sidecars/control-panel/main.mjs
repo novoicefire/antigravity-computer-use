@@ -1,8 +1,8 @@
 // Computer Use Sidecar 主程式：啟動設定熱載入層、本機 Web UI 設定面板 HTTP 服務、
 // Antigravity 捷徑除錯埠自動修補與 CDP 原生 @ 注入宿主。
 
-import { timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { timingSafeEqual, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { getManualLaunchCommand, patchAntigravityShortcuts } from './lib/launche
 import { listLiveTargets, readChromeCdpEndpoint } from './lib/targets.mjs';
 import { createChromeTabDiscovery } from './lib/chrome-discovery.mjs';
 import { startRemoteDebuggingApproval } from './lib/chrome-allow.mjs';
-import { checkPluginUpdate, createUpdateManager, PLUGIN_ROOT, runHealthChecks } from './lib/doctor.mjs';
+import { checkPluginUpdate, createUpdateManager, readLocalManifestVersion, runHealthChecks } from './lib/doctor.mjs';
 import { normalizeUiLanguage, resolveUiLocale } from './lib/i18n.mjs';
 import { startCdpNativeHost } from './lib/cdp-host.mjs';
 
@@ -20,19 +20,9 @@ const THIS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PANEL_HTML_PATH = join(THIS_DIR, 'ui', 'panel.html');
 const I18N_PATH = join(THIS_DIR, 'lib', 'i18n.mjs');
 
-function readPluginVersion() {
-  try {
-    const raw = readFileSync(join(PLUGIN_ROOT, 'plugin.json'), 'utf8')
-      .replace(/^\s*\/\/.*$/gm, '');
-    return JSON.parse(raw).version || '2.3.2';
-  } catch {
-    return process.env.COMPUTER_USE_SIDECAR_VERSION || '2.3.2';
-  }
-}
-
 function buildPanelI18nScript() {
   const code = readFileSync(I18N_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
-  return `globalThis.__computerUseI18n = (() => {\n${code}\nreturn { UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };\n})();\n`;
+  return `globalThis.__computerUseI18n = (() => {\n${code}\nreturn { updateView, UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };\n})();\n`;
 }
 
 function loadPreloadJs(env = process.env) {
@@ -82,11 +72,11 @@ function sendJson(res, status, data) {
 }
 
 export async function startControlPanelSidecar({ env = process.env, dataDir = getPluginDataDir() } = {}) {
-  const version = readPluginVersion();
+  const version = readLocalManifestVersion() || '—';
   const port = Number(env.ANTIGRAVITY_SIDECAR_WEB_PORT || 0);
   const cleanToken = String(env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '').trim();
   const preloadJs = loadPreloadJs(env);
-  const settingsStore = createSettingsStore({ dataDir });
+  const settingsStore = createSettingsStore({ dataDir, env });
   const updateManager = createUpdateManager();
   const chromeDiscovery = createChromeTabDiscovery({
     approve: env.CUA_AUTO_ALLOW_DEBUGGING === '0'
@@ -106,7 +96,9 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
     return `http://127.0.0.1:${port}/${cleanToken ? `?token=${encodeURIComponent(cleanToken)}` : ''}`;
   };
 
+  const instanceId = randomUUID();
   const cdpHost = startCdpNativeHost({
+    instanceId,
     settingsStore,
     dataDir,
     getPanelUrl,
@@ -215,7 +207,7 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
         if (req.method === 'POST' && url.pathname === '/api/update') {
           const body = await readJsonBody(req);
           const locale = resolveRequestLocale(req, url);
-          const status = updateManager.start({ upgradeDriver: Boolean(body.upgradeDriver), locale });
+          const status = updateManager.start({ mode: body.mode, upgradeDriver: Boolean(body.upgradeDriver), locale });
           sendJson(res, 200, { ok: true, status });
           return;
         }
@@ -253,7 +245,22 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
     });
   }
 
+  const request = join(dataDir, 'restart-' + instanceId + '.json');
+  const watcher = setInterval(() => {
+    if (!existsSync(request) || updateManager.getStatus().running) return;
+    try {
+      const data = JSON.parse(readFileSync(request,'utf8'));
+      if (data.pid !== process.pid || data.instanceId !== instanceId) return;
+      unlinkSync(request);
+      shutdown();
+      if (isMain) process.exit(0);
+    } catch {}
+  }, 1000);
+  watcher.unref();
   const shutdown = () => {
+    clearInterval(watcher);
+    process.off('SIGTERM', shutdown);
+    process.off('SIGINT', shutdown);
     chromeDiscovery.disconnect();
     cdpHost.stop();
     if (server) {

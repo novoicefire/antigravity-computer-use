@@ -7,7 +7,7 @@
 
 ## 前置條件與安全規範
 
-- 目標作業系統：**Windows 10 或 11**（已安裝 Google Antigravity）。安裝腳本會以 `winget` 補齊缺少的相依套件；Node.js 建議使用 **22.15+ LTS**；若需操作已登入 Chrome 分頁，建議使用 **Chrome 144+**。
+- 目標作業系統：**Windows 10 或 11**（已安裝 Google Antigravity）。安裝腳本會以 `winget` 補齊缺少的相依套件；需使用 **Node.js 22.15+**（含 WebSocket）與 **Python 3.10+**；若需操作已登入 Chrome 分頁，建議使用 **Chrome 144+**。
 - **嚴禁**將 `~/.gemini/config/plugins/computer-use` 建立為 NTFS 聯接點（Junction）或符號連結——Antigravity 外掛載入器會略過聯接點，必須直接 Clone 至真實目錄 `%USERPROFILE%\.gemini\config\plugins\computer-use`。
 - **嚴禁**手動修改 `~/.gemini/config/config.json` 來啟用外掛；若需開關外掛，請引導使用者前往 `[computer-use](customization://computer-use)` 切換。
 - 安裝 `cua-driver` 時務必設定 `CUA_DRIVER_NO_CONNECT=1` 以避免互動式卡住。

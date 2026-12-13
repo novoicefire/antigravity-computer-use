@@ -48,6 +48,7 @@ const CU_I18N = {
     'pill.ver.checking': '版本 · 檢查中',
     'pill.ver.pluginUpdate': '有新版 v{version}',
     'pill.ver.driverUpdate': '驅動有新版 v{version}',
+    'pill.ver.unknown': '版本尚未確認',
     'pill.ver.upToDate': 'v{version} · 已最新',
 
     'preview.title': '背景操作視覺預覽',
@@ -318,6 +319,7 @@ const CU_I18N = {
     'pill.ver.checking': 'Version · Checking',
     'pill.ver.pluginUpdate': 'Update v{version}',
     'pill.ver.driverUpdate': 'Driver v{version}',
+    'pill.ver.unknown': 'Version unverified',
     'pill.ver.upToDate': 'v{version} · Latest',
 
     'preview.title': 'Background Visual Preview',
@@ -582,4 +584,25 @@ function getColorSwatches(locale = 'zh-TW') {
   ];
 }
 
-export { UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };
+// Single presentation model for the native route and Sidecar web panel.
+function updateView(info, version, t) {
+  const plugin = Boolean(info?.hasUpdate);
+  const driver = Boolean(info?.driverHasUpdate);
+  const error = [info?.error, info?.driverError].filter(Boolean).join(' · ');
+  const known = !error && info?.latestVersion && info?.latestDriverVersion && info?.driverVersion;
+  const text = plugin ? t('pill.ver.pluginUpdate', {version:info.latestVersion})
+    : driver ? t('pill.ver.driverUpdate', {version:info.latestDriverVersion})
+    : known ? t('pill.ver.upToDate', {version}) : t('pill.ver.unknown');
+  const title = plugin && driver ? t('update.titleBoth',{pluginVer:info.latestVersion,driverVer:info.latestDriverVersion})
+    : plugin ? t('update.titlePlugin',{latest:info.latestVersion,current:version})
+    : driver ? t('update.titleDriver',{latest:info.latestDriverVersion,current:info.driverVersion})
+    : t('update.titleCurrent',{version,commit:info?.currentCommit ? ' · '+info.currentCommit : ''});
+  const desc = error ? t('update.descError',{error}) : info?.dirty ? t('update.descDirty')
+    : plugin && driver ? t('update.descBoth') : plugin ? t('update.descPlugin')
+    : driver ? t('update.descDriver',{version}) : known ? t('update.descSynced',{driver:' (v'+info.driverVersion+')'})
+    : t('update.descIdle');
+  return {plugin,driver,text,title,desc,highlight:plugin || driver,
+    level: plugin || driver ? 'info' : known ? 'pass' : 'warn'};
+}
+
+export { updateView, UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };

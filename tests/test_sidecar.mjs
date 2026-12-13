@@ -358,6 +358,12 @@ test('injected bundle registers Computer Use via dynamicContextCategories withou
 
   runInNewContext(buildInjectedBundle({ declaredNames: [], settings: DEFAULT_SETTINGS }), context);
   assert.equal(dyn.providers.has('cu'), true);
+  assert.equal(dyn.providers.has('tab'), true);
+  assert.equal(dyn.providers.has('win'), true);
+  const other = { trigger: 'tab' };
+  dyn.providers.set('tab',other);
+  context.__computerUseNative.applySettings({uiLanguage:'en'});
+  assert.equal(dyn.providers.get('tab'),other);
   assert.equal(dyn.providers.get('cu').categoryLabel, 'Computer Use');
   assert.ok(listenerCalls >= 1);
 
@@ -368,7 +374,7 @@ test('injected bundle registers Computer Use via dynamicContextCategories withou
 
   // 卸載時應乾淨移除 'cu'
   context.__computerUseNative.dispose();
-  assert.equal(dyn.providers.has('cu'), false);
+  assert.equal(dyn.providers.size, 0);
 });
 
 test('sidecar discovers a debug port published after its first startup check', { timeout: 3000 }, async t => {
@@ -919,9 +925,10 @@ test('Sidecar HTTP server enforces token auth and serves panel & settings API', 
 test('build-release packages clean plugin files with matching SHA-256 and validates tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-release-'));
   try {
-    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v2.3.2' });
-    assert.equal(res.version, '2.3.2');
-    assert.equal(res.zipName, 'computer-use-v2.3.2.zip');
+    const version = JSON.parse(readFileSync('plugin.json','utf8')).version;
+    const res = buildReleasePackage({ outDir: dir, expectedTag: 'v'+version });
+    assert.equal(res.version,version);
+    assert.equal(res.zipName,'computer-use-v'+version+'.zip');
     assert.ok(existsSync(res.zipPath));
     assert.ok(existsSync(res.shaPath));
 
@@ -933,6 +940,7 @@ test('build-release packages clean plugin files with matching SHA-256 and valida
     const relPaths = collectReleaseFiles('.').map(f => f.relPath);
     assert.ok(relPaths.includes('plugin.json'));
     assert.ok(relPaths.includes('assets/logo.png'));
+    assert.ok(relPaths.includes('assets/cover.jpg'));
     assert.ok(relPaths.includes('README.md'));
     assert.ok(relPaths.includes('README_ZH-TW.md'));
     assert.ok(relPaths.every(p => !p.startsWith('.git/') && !p.startsWith('dist/') && !p.includes('__pycache__')));

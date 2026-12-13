@@ -41,6 +41,7 @@ function Install-WingetPackage {
     }
     Write-Host "Installing $DisplayName via winget ($Id)..." -ForegroundColor Yellow
     & winget install --id $Id -e --source winget --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) { throw "winget failed for $Id ($LASTEXITCODE)" }
     Refresh-SessionPath
     return $true
 }
@@ -81,31 +82,36 @@ Write-Host ("Git ready: " + ((& git --version) -join " ")) -ForegroundColor Gree
 Write-Step "2/5 Checking Python 3 (py -3)..."
 $hasPy3 = $false
 if (Get-Command py -ErrorAction SilentlyContinue) {
-    $null = & py -3 --version 2>&1
+    $null = & py -3 -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1
     if ($LASTEXITCODE -eq 0) { $hasPy3 = $true }
 }
 if (-not $hasPy3) {
     Install-WingetPackage -Id "Python.Python.3.12" -DisplayName "Python 3.12" | Out-Null
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        $null = & py -3 --version 2>&1
+        $null = & py -3 -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1
         if ($LASTEXITCODE -eq 0) { $hasPy3 = $true }
     }
 }
 if ($hasPy3) {
     Write-Host ("Python ready: " + ((& py -3 --version) -join " ")) -ForegroundColor Green
 } else {
-    Write-Warning "'py -3' is still unavailable in this shell. If Python was just installed, open a new terminal or verify python.org launcher."
+    throw "Python 3.10+ with py -3 is required. Reopen the terminal after installation."
 }
 
 # Step 3: Ensure Node.js / npx (for chrome-devtools-mcp)
 Write-Step "3/5 Checking Node.js / npx..."
-if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {
+function Test-NodeRuntime {
+    if (-not (Get-Command npx -ErrorAction SilentlyContinue) -or -not (Get-Command node -ErrorAction SilentlyContinue)) { return $false }
+    & node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exitCode=Number(major<22 || (major===22 && minor<15) || typeof WebSocket!=='function')"
+    return $LASTEXITCODE -eq 0
+}
+if (-not (Test-NodeRuntime)) {
     Install-WingetPackage -Id "OpenJS.NodeJS.LTS" -DisplayName "Node.js LTS" | Out-Null
 }
-if (Get-Command npx -ErrorAction SilentlyContinue) {
+if (Test-NodeRuntime) {
     Write-Host ("Node.js ready: " + ((& node --version) -join " ")) -ForegroundColor Green
 } else {
-    Write-Warning "Node.js / npx not detected. chrome-devtools MCP requires Node.js LTS."
+    throw "Node.js 22.15+ with WebSocket and npx is required."
 }
 
 # Step 4: Ensure cua-driver
@@ -143,6 +149,8 @@ if (-not (Test-Path $pluginsRoot)) {
 
 if (Test-Path (Join-Path $PluginDir ".git")) {
     Write-Host "Existing git-tracked plugin detected. Updating with git pull --ff-only..." -ForegroundColor Yellow
+    $currentBranch = (& git -C $PluginDir branch --show-current)
+    if ($LASTEXITCODE -ne 0 -or $currentBranch -cne $Branch) { throw "Expected branch '$Branch', found '$currentBranch'. No changes made." }
     $dirty = (& git -C $PluginDir status --porcelain)
     if ($LASTEXITCODE -ne 0) { throw "Unable to check the existing plugin working tree." }
     if ($dirty) {

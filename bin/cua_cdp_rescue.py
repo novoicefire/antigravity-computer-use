@@ -814,36 +814,19 @@ class CdpHeuristicRescueManager:
             want_url = (tab_info.get("url") or "").strip()
             want_title = (tab_info.get("title") or "").strip()
 
-            chosen = None
-            # 1. URL + 標題雙重吻合
-            for p in pages:
-                if want_url and p.get("url") == want_url and want_title and p.get("title") == want_title:
-                    chosen = p
-                    break
-            # 2. URL 完全吻合
-            if not chosen and want_url:
-                for p in pages:
-                    if p.get("url") == want_url:
-                        chosen = p
-                        break
-                if not chosen:
-                    base_want = want_url.split("#", 1)[0]
-                    for p in pages:
-                        if (p.get("url") or "").split("#", 1)[0] == base_want:
-                            chosen = p
-                            break
-            # 3. 正規化標題吻合
-            if not chosen and want_title:
-                best_score = 0
-                for p in pages:
-                    sc = self._title_matcher(p.get("title") or "", want_title)
-                    if sc > best_score:
-                        best_score = sc
-                        chosen = p
-
-            if not chosen:
-                raise RuntimeError(f"Could not uniquely match tab ({want_title!r} / {want_url!r}) in CDP")
-
+            # Driver tab IDs and CDP target IDs are different namespaces.
+            cdp_id = tab_info.get("cdpTargetId") or tab_info.get("cdp_target_id")
+            if cdp_id:
+                matches = [p for p in pages if p.get("targetId") == cdp_id]
+            elif want_url:
+                matches = [p for p in pages if p.get("url") == want_url]
+                if len(matches) > 1 and want_title:
+                    matches = [p for p in matches if p.get("title") == want_title]
+            else:
+                matches = [p for p in pages if want_title and p.get("title") == want_title]
+            if len(matches) != 1:
+                raise RuntimeError("Tab missing or ambiguous. Select a unique live tab again.")
+            chosen = matches[0]
             sid = client.call(
                 "Target.attachToTarget",
                 {"targetId": chosen["targetId"], "flatten": True},

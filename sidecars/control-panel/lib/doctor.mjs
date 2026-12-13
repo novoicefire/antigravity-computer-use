@@ -83,8 +83,10 @@ export async function runHealthChecks({
   checks.push({
     id: 'antigravity-cdp',
     label: isEn ? 'Antigravity Debug Port (@ Integration)' : 'Antigravity 除錯埠 (@ 注入)',
-    level: agyPortReachable ? 'pass' : 'warn',
-    detail: agyPortReachable
+    level: agyPortReachable && cdpConnected ? 'pass' : 'warn',
+    detail: agyPortReachable && !cdpConnected
+        ? (isEn ? 'Debug port reachable, native interface not ready' : '除錯埠可用，原生介面尚未就緒')
+        : agyPortReachable
       ? (isEn
           ? `Connected (127.0.0.1:${agyCdp.port}${cdpConnected ? ' · Native @ attached' : ''})`
           : `已連線 (127.0.0.1:${agyCdp.port}${cdpConnected ? ' · 原生 @ 已掛載' : ''})`)
@@ -151,14 +153,14 @@ export async function runHealthChecks({
   checks.push({
     id: 'python',
     label: 'Python (py -3)',
-    level: pyVer.ok ? 'pass' : 'fail',
+    level: pyVer.ok && compareVersions(pyVer.stdout.match(/\d+\.\d+\.\d+/)?.[0] || '0', '3.10.0') >= 0 ? 'pass' : 'fail',
     detail: pyVer.ok ? pyVer.stdout : (isEn ? 'py -3 not found (required by MCP glow proxy)' : '未找到 py -3（MCP 代理層必需）'),
   });
 
   checks.push({
     id: 'node',
     label: isEn ? 'Node.js Runtime' : 'Node.js 執行環境',
-    level: 'pass',
+    level: compareVersions(process.versions.node, '22.15.0') >= 0 && typeof WebSocket === 'function' ? 'pass' : 'fail',
     detail: isEn ? `Node ${process.version} (Sidecar active)` : `Node ${process.version} (Sidecar 運行中)`,
   });
 
@@ -167,7 +169,7 @@ export async function runHealthChecks({
   checks.push({
     id: 'git',
     label: isEn ? 'Git / Plugin Revision' : 'Git / 外掛版本',
-    level: gitVer.ok ? 'pass' : 'warn',
+    level: gitVer.ok && gitBranch.ok ? 'pass' : 'warn',
     detail: gitVer.ok
       ? `${gitVer.stdout}${gitBranch.ok ? ` · commit ${gitBranch.stdout}` : ''}`
       : (isEn ? 'Git not found (auto-update unavailable)' : '未找到 Git（無法使用自動更新）'),
@@ -210,7 +212,7 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function readLocalManifestVersion(pluginRoot = PLUGIN_ROOT) {
+export function readLocalManifestVersion(pluginRoot = PLUGIN_ROOT) {
   try {
     const raw = readFileSync(join(pluginRoot, 'plugin.json'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
     return String(JSON.parse(raw).version || '').trim();
@@ -236,26 +238,24 @@ async function fetchLatestCuaDriverVersion({ fetchImpl = fetch, force = false } 
   if (useCache && !force && driverReleaseCache.version && (Date.now() - driverReleaseCache.checkedAt) < DRIVER_CHECK_TTL_MS) {
     return driverReleaseCache.version;
   }
-  try {
-    const res = await fetchImpl('https://github.com/trycua/cua/releases?q=cua-driver-rs-v', {
-      headers: {
-        'User-Agent': 'antigravity-computer-use',
-      },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res?.ok) return useCache ? driverReleaseCache.version : '';
-    const html = await res.text();
-    let best = '';
-    for (const match of String(html || '').matchAll(/\/trycua\/cua\/releases\/tag\/cua-driver-rs-v(\d+\.\d+\.\d+)(?=["'?#<\s]|$)/g)) {
-      const ver = match[1];
-      if (!best || compareVersions(ver, best) > 0) best = ver;
-    }
-    if (best) {
-      if (useCache) driverReleaseCache = { checkedAt: Date.now(), version: best };
-      return best;
-    }
-  } catch {}
-  return useCache ? driverReleaseCache.version : '';
+  const res = await fetchImpl('https://github.com/trycua/cua/releases?q=cua-driver-rs-v', {
+    headers: {
+      'User-Agent': 'antigravity-computer-use',
+    },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res?.ok) throw new Error('cua-driver HTTP ' + (res?.status || 'error'));
+  const html = await res.text();
+  let best = '';
+  for (const match of String(html || '').matchAll(/\/trycua\/cua\/releases\/tag\/cua-driver-rs-v(\d+\.\d+\.\d+)(?=["'?#<\s]|$)/g)) {
+    const ver = match[1];
+    if (!best || compareVersions(ver, best) > 0) best = ver;
+  }
+  if (best) {
+    if (useCache) driverReleaseCache = { checkedAt: Date.now(), version: best };
+    return best;
+  }
+  throw new Error('cua-driver release unavailable');
 }
 
 export async function checkPluginUpdate({
@@ -301,9 +301,15 @@ export async function checkPluginUpdate({
   const driverVersion = typeof overrideDriverVersion === 'string'
     ? overrideDriverVersion
     : (checkDriver ? getInstalledCuaDriverVersion({ env, home }) : '');
-  const driverPromise = checkDriver ? fetchLatestCuaDriverVersion({ fetchImpl, force }) : Promise.resolve('');
+  let driverError = '';
+  const driverPromise = checkDriver ? fetchLatestCuaDriverVersion({ fetchImpl, force }).catch(err => {
+    driverError = err.message || 'cua-driver unavailable';
+    return '';
+  }) : Promise.resolve('');
   const [, latestDriverVersion] = await Promise.all([pluginPromise, driverPromise]);
 
+  if (!driverVersion && checkDriver && !driverError) driverError = isEn ? 'Unknown installed driver version' : '無法確認本機驅動版本';
+  if (!currentVersion && !error) error = isEn ? 'Unknown plugin version' : '無法確認外掛版本';
   const hasUpdate = Boolean(latestVersion && currentVersion && compareVersions(latestVersion, currentVersion) > 0);
   const driverHasUpdate = Boolean(
     driverVersion &&
@@ -319,7 +325,7 @@ export async function checkPluginUpdate({
     currentCommit,
     dirty,
     hasUpdate,
-    error,
+    error, driverError,
     driverVersion,
     latestDriverVersion,
     driverHasUpdate,
@@ -371,10 +377,10 @@ export function createUpdateManager({ pluginRoot = PLUGIN_ROOT } = {}) {
     },
   };
 
-  const buildSteps = upgradeDriver => [
-    { id: 'check', status: 'pending' },
-    { id: 'fetch', status: 'pending' },
-    ...(upgradeDriver ? [{ id: 'driver', status: 'pending' }] : []),
+  const buildSteps = mode => [
+    ...(mode === 'driver' ? [] : [{ id: 'check', status: 'pending' }]),
+    ...(mode === 'driver' ? [] : [{ id: 'fetch', status: 'pending' }]),
+    ...(mode !== "plugin" ? [{ id: 'driver', status: 'pending' }] : []),
     { id: 'verify', status: 'pending' },
     { id: 'done', status: 'pending' },
   ];
@@ -391,7 +397,7 @@ export function createUpdateManager({ pluginRoot = PLUGIN_ROOT } = {}) {
     needsRestart: false,
     output: '',
     error: '',
-    steps: buildSteps(false),
+    steps: buildSteps('plugin'),
   };
 
   const setActiveStep = (activeId, percent, stageKey = activeId) => {
@@ -436,14 +442,15 @@ export function createUpdateManager({ pluginRoot = PLUGIN_ROOT } = {}) {
   };
 
   return {
-    start({ upgradeDriver = false, locale = 'zh-TW' } = {}) {
+    start({ upgradeDriver = false, mode = upgradeDriver ? 'all' : 'plugin', locale = 'zh-TW' } = {}) {
       if (state.running) return snapshot(locale);
       const scriptPath = join(pluginRoot, 'scripts', 'update.ps1');
-      const withDriver = Boolean(upgradeDriver);
+      if (!['driver','plugin','all'].includes(mode)) throw new Error('Invalid update mode');
+      const withDriver = mode !== 'plugin';
       state = {
         running: true,
         ok: null,
-        upgradeDriver: withDriver,
+        mode, upgradeDriver: withDriver,
         stage: 'check',
         stageKey: 'check',
         percent: 15,
@@ -452,9 +459,9 @@ export function createUpdateManager({ pluginRoot = PLUGIN_ROOT } = {}) {
         needsRestart: false,
         output: '',
         error: '',
-        steps: buildSteps(withDriver),
+        steps: buildSteps(mode),
       };
-      setActiveStep('check', 15, 'check');
+      setActiveStep(mode === 'driver' ? 'driver' : 'check', 15);
 
       if (!existsSync(scriptPath)) {
         state.running = false;
@@ -468,7 +475,7 @@ export function createUpdateManager({ pluginRoot = PLUGIN_ROOT } = {}) {
       }
 
       const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath];
-      if (withDriver) args.push('-UpgradeDriver');
+      args.push('-PluginDir',pluginRoot,'-Mode',mode);
 
       const child = spawn('powershell.exe', args, {
         windowsHide: true,
@@ -531,7 +538,7 @@ export function runPluginUpdate({ upgradeDriver = false, locale = 'zh-TW' } = {}
     return { ok: false, output: isEn ? 'scripts/update.ps1 not found' : '找不到 scripts/update.ps1' };
   }
   const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath];
-  if (upgradeDriver) args.push('-UpgradeDriver');
+  args.push('-PluginDir',PLUGIN_ROOT,'-Mode',upgradeDriver ? 'all' : 'plugin');
   const res = runCmd('powershell.exe', args, 90000);
   return {
     ok: res.ok,

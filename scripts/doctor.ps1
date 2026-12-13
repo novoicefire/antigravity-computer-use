@@ -65,10 +65,10 @@ if ($pyCmd) {
     if ($LASTEXITCODE -eq 0 -and $pyVerRaw -match '^(\d+)\.(\d+)') {
         $major = [int]$Matches[1]
         $minor = [int]$Matches[2]
-        if ($major -ge 3 -and $minor -ge 9) {
+        if ($major -gt 3 -or ($major -eq 3 -and $minor -ge 10)) {
             Write-Check "PASS" "Python Launcher (py -3)" "Python $pyVerRaw"
         } else {
-            Write-Check "FAIL" "Python Launcher (py -3)" "Python $pyVerRaw is too old (need >= 3.9, recommended 3.10+)."
+            Write-Check "FAIL" "Python Launcher (py -3)" "Python $pyVerRaw is too old (need >= 3.10)."
             $failCount++
         }
     } else {
@@ -77,8 +77,8 @@ if ($pyCmd) {
     }
 } elseif ($pythonCmd) {
     $pyVerRaw = (& python --version 2>&1) -join ""
-    Write-Check "WARN" "Python Launcher (py -3)" "'py' launcher missing (found $pyVerRaw). Install python.org Python or update mcp_config.json command to 'python'."
-    $warnCount++
+    Write-Check "FAIL" "Python Launcher (py -3)" "py launcher missing (found $pyVerRaw). Install Python 3.10+ with py."
+    $failCount++
 } else {
     Write-Check "FAIL" "Python Launcher (py -3)" "Python 3 not found. Install via: winget install --id Python.Python.3.12 -e"
     $failCount++
@@ -86,12 +86,17 @@ if ($pyCmd) {
 
 # 4. Node.js / npx check
 $npxCmd = Get-Command npx -ErrorAction SilentlyContinue
-if ($npxCmd) {
+$nodeOk = $false
+if ($npxCmd -and (Get-Command node -ErrorAction SilentlyContinue)) {
     $nodeVer = (& node --version 2>&1) -join ""
-    Write-Check "PASS" "Node.js / npx" "node $nodeVer (npx ready for chrome-devtools-mcp)"
+    & node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exitCode=Number(major<22 || (major===22 && minor<15) || typeof WebSocket!=='function')"
+    $nodeOk = $LASTEXITCODE -eq 0
+}
+if ($nodeOk) {
+    Write-Check "PASS" "Node.js / npx" "node $nodeVer (WebSocket available)"
 } else {
-    Write-Check "WARN" "Node.js / npx" "Not found (needed for chrome-devtools MCP). Install via: winget install --id OpenJS.NodeJS.LTS -e"
-    $warnCount++
+    Write-Check "FAIL" "Node.js / npx" "Requires Node.js >= 22.15, WebSocket and npx."
+    $failCount++
 }
 
 # 5. cua-driver binary check

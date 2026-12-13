@@ -8,6 +8,7 @@
   <script src="/preload.js"></script>
   <script src="/i18n.js"></script>
   <style>
+    [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
       color-scheme: light dark;
@@ -725,7 +726,7 @@
         <span>Computer Use</span>
       </div>
       <div class="brand-meta">
-        <a id="ver-pill" class="ver-pill" href="https://github.com/novoicefire/antigravity-computer-use/releases" target="_blank" rel="noopener noreferrer" data-i18n-title="ver.releasesTitle" title="View release notes on GitHub">v2.3.2</a>
+        <a id="ver-pill" class="ver-pill" href="https://github.com/novoicefire/antigravity-computer-use/releases" target="_blank" rel="noopener noreferrer" data-i18n-title="ver.releasesTitle" title="View release notes on GitHub">v—</a>
         <button id="btn-lang-quick" class="lang-pill" type="button" title="Switch language (English / 繁體中文)" aria-label="Switch language (English / 繁體中文)">繁中</button>
       </div>
     </div>
@@ -1037,7 +1038,7 @@
       let currentLocale = i18n.resolveUiLocale('auto', navigator.language);
       let cdpAttached = false;
       let latestTargets = { tabs: [], windows: [] };
-      let latestVersion = '2.3.2';
+      let latestVersion = '—';
       let latestUpdateInfo = null;
       let latestUpdateStatus = null;
       let checkingUpdateNow = false;
@@ -1398,12 +1399,12 @@
           btnCheck.disabled = running || checkingUpdateNow;
           btnCheck.textContent = checkingUpdateNow ? t('update.btnChecking') : t('update.btnCheck');
         }
-        const showPluginBtn = hasPluginUpd || (!hasDriverUpd && Boolean(info?.error)) || (running && !st?.upgradeDriver);
+        const showPluginBtn = hasPluginUpd || (running && !st?.upgradeDriver);
         const showDriverBtn = hasDriverUpd || (running && Boolean(st?.upgradeDriver));
 
         if (btnUpdate) {
           btnUpdate.hidden = !showPluginBtn;
-          btnUpdate.disabled = running;
+          btnUpdate.disabled = running || !showPluginBtn;
           btnUpdate.classList.toggle('btn-primary', hasPluginUpd && !hasDriverUpd);
           btnUpdate.textContent = (running && !st?.upgradeDriver)
             ? t('update.btnUpdating')
@@ -1413,13 +1414,13 @@
         }
         if (btnDriver) {
           btnDriver.hidden = !showDriverBtn;
-          btnDriver.disabled = running;
+          btnDriver.disabled = running || !showDriverBtn;
           btnDriver.classList.toggle('btn-primary', hasDriverUpd);
           btnDriver.textContent = (running && st?.upgradeDriver)
             ? t('update.btnUpgrading')
             : hasPluginUpd
               ? t('update.btnUpdateAll')
-              : t('update.btnUpgradeDriver', { version: info.latestDriverVersion });
+              : t('update.btnUpgradeDriver', { version: info?.latestDriverVersion || '' });
         }
       }
 
@@ -1429,43 +1430,12 @@
         const pillEl = document.getElementById('pill-ver');
         const dotEl = document.getElementById('dot-ver');
         const txtEl = document.getElementById('txt-ver');
-        const info = latestUpdateInfo;
-        const hasPluginUpd = Boolean(info?.hasUpdate);
-        const hasDriverUpd = Boolean(info?.driverHasUpdate);
-
-        if (hasPluginUpd && hasDriverUpd) {
-          pillEl?.classList.add('highlight');
-          if (dotEl) dotEl.className = 'status-dot info';
-          if (txtEl) txtEl.textContent = t('pill.ver.pluginUpdate', { version: info.latestVersion });
-          if (titleEl) titleEl.textContent = t('update.titleBoth', { pluginVer: info.latestVersion, driverVer: info.latestDriverVersion });
-          if (descEl) descEl.textContent = t('update.descBoth');
-        } else if (hasPluginUpd) {
-          pillEl?.classList.add('highlight');
-          if (dotEl) dotEl.className = 'status-dot info';
-          if (txtEl) txtEl.textContent = t('pill.ver.pluginUpdate', { version: info.latestVersion });
-          if (titleEl) titleEl.textContent = t('update.titlePlugin', { latest: info.latestVersion, current: latestVersion });
-          if (descEl) descEl.textContent = t('update.descPlugin');
-        } else if (hasDriverUpd) {
-          pillEl?.classList.add('highlight');
-          if (dotEl) dotEl.className = 'status-dot info';
-          if (txtEl) txtEl.textContent = t('pill.ver.driverUpdate', { version: info.latestDriverVersion });
-          if (titleEl) titleEl.textContent = t('update.titleDriver', { latest: info.latestDriverVersion, current: info.driverVersion });
-          if (descEl) descEl.textContent = t('update.descDriver', { version: latestVersion });
-        } else {
-          pillEl?.classList.remove('highlight');
-          if (dotEl) dotEl.className = 'status-dot pass';
-          if (txtEl) txtEl.textContent = t('pill.ver.upToDate', { version: latestVersion });
-          if (titleEl) titleEl.textContent = t('update.titleCurrent', { version: latestVersion, commit: info?.currentCommit ? ` · ${info.currentCommit}` : '' });
-          if (descEl) {
-            descEl.textContent = info?.error
-              ? t('update.descError', { error: info.error })
-              : info?.dirty
-                ? t('update.descDirty')
-                : info?.latestVersion
-                  ? t('update.descSynced', { driver: info.driverVersion ? ` (v${info.driverVersion})` : '' })
-                  : t('update.descIdle');
-          }
-        }
+        const view = i18n.updateView(latestUpdateInfo, latestVersion, t);
+        pillEl?.classList.toggle('highlight',view.highlight);
+        if (dotEl) dotEl.className = 'status-dot ' + view.level;
+        if (txtEl) txtEl.textContent = view.text;
+        if (titleEl) titleEl.textContent = view.title;
+        if (descEl) descEl.textContent = view.desc;
         syncUpdateButtons();
       }
 
@@ -1505,24 +1475,32 @@
         }
       }
 
+      let checkingPromise = null;
       async function checkUpdates(quiet = false) {
-        if (!quiet) {
-          checkingUpdateNow = true;
-          syncUpdateButtons();
-        }
-        try {
-          const base = quiet ? `/api/update/check?lang=${encodeURIComponent(currentLocale)}` : `/api/update/check?force=1&lang=${encodeURIComponent(currentLocale)}`;
-          const res = await fetch(apiUrl(base), { headers: apiHeaders() });
-          const data = await res.json();
-          if (data?.ok) {
+        if (checkingPromise) return checkingPromise;
+        checkingUpdateNow = true;
+        checkingPromise = Promise.resolve().then(async () => {
+          try {
+            syncUpdateButtons();
+            const path = '/api/update/check?lang=' + encodeURIComponent(currentLocale) + (quiet ? '' : '&force=1');
+            const res = await fetch(apiUrl(path), { headers: apiHeaders(), signal: AbortSignal.timeout(15000) });
+            const data = await res.json();
+            if (!data?.ok) throw new Error(data?.error || 'Version check failed');
             latestUpdateInfo = data;
+          } catch (err) {
+            latestUpdateInfo = {error:err.message};
+          } finally {
+            checkingPromise = null;
+            checkingUpdateNow = false;
             renderUpdateCheck();
           }
-        } catch {}
-        if (!quiet) {
-          checkingUpdateNow = false;
-          syncUpdateButtons();
-        }
+        });
+        return checkingPromise;
+      }
+
+      function scheduleStatusPoll() {
+        clearTimeout(updatePollTimer);
+        updatePollTimer = setTimeout(() => void pollUpdateStatus(),400);
       }
 
       async function pollUpdateStatus() {
@@ -1530,37 +1508,40 @@
           const res = await fetch(apiUrl(`/api/update/status?lang=${encodeURIComponent(currentLocale)}`), { headers: apiHeaders() });
           const data = await res.json();
           if (data?.ok && data.status) {
+            const previouslyFinished = latestUpdateStatus?.finishedAt;
             latestUpdateStatus = data.status;
             renderUpdateStatus();
-            if (!data.status.running) {
-              clearInterval(updatePollTimer);
+            if (data.status.running) {
+              scheduleStatusPoll();
+            } else {
+              clearTimeout(updatePollTimer);
               updatePollTimer = null;
-              if (data.status.ok) {
+              if (data.status.ok && previouslyFinished !== data.status.finishedAt) {
                 void checkUpdates(true);
                 void loadDoctor();
               }
             }
           }
         } catch {
-          clearInterval(updatePollTimer);
+          clearTimeout(updatePollTimer);
           updatePollTimer = null;
+          if (latestUpdateStatus?.running) updatePollTimer = setTimeout(pollUpdateStatus, 2000);
         }
       }
 
-      async function startUpdate(upgradeDriver) {
+      async function startUpdate(mode) {
         try {
           const res = await fetch(apiUrl(`/api/update?lang=${encodeURIComponent(currentLocale)}`), {
             method: 'POST',
             headers: apiHeaders(true),
-            body: JSON.stringify({ upgradeDriver }),
+            body: JSON.stringify({ mode }),
           });
           const data = await res.json();
           if (data?.ok && data.status) {
             latestUpdateStatus = data.status;
             renderUpdateStatus();
             if (data.status.running) {
-              clearInterval(updatePollTimer);
-              updatePollTimer = setInterval(() => void pollUpdateStatus(), 400);
+              scheduleStatusPoll();
             }
           }
         } catch {
@@ -1569,8 +1550,8 @@
       }
 
       document.getElementById('btn-check-update')?.addEventListener('click', () => void checkUpdates(false));
-      document.getElementById('btn-update-plugin')?.addEventListener('click', () => void startUpdate(false));
-      document.getElementById('btn-upgrade-driver')?.addEventListener('click', () => void startUpdate(true));
+      document.getElementById('btn-update-plugin')?.addEventListener('click', () => void startUpdate('plugin'));
+      document.getElementById('btn-upgrade-driver')?.addEventListener('click', () => void startUpdate(latestUpdateInfo?.hasUpdate ? 'all' : 'driver'));
       document.getElementById('btn-copy-update-log')?.addEventListener('click', e => {
         e.preventDefault();
         if (latestUpdateStatus?.output) void copyText(latestUpdateStatus.output, t('toast.logCopied'));
@@ -1640,7 +1621,7 @@
               if (kind === 'shortcut') void patchShortcuts();
               else if (kind === 'connect-chrome') void connectChromeFlow();
               else if (kind === 'copy-chrome') void copyText('chrome://inspect/#remote-debugging', t('toast.chromeUrlCopied'));
-              else if (kind === 'upgrade-driver') void startUpdate(true);
+              else if (kind === 'upgrade-driver') void startUpdate('driver');
             });
           });
         } catch {
@@ -1741,11 +1722,12 @@
         const viewingBadge = t('targets.viewingBadge');
         const clearLabel = t('targets.shortClearBtn');
 
+        const focusKey = document.activeElement?.dataset?.focusKey;
         const tabsEl = document.getElementById('targets-tabs');
         tabsEl.innerHTML = tabs.length
           ? tabs.map((item, i) => `
             <div class="target-item">
-              <button class="target-main" type="button" data-kind="tab" data-idx="${i}" title="${esc(item.title || untitledTab)}\n${esc(item.url || item.domain)}">
+              <button class="target-main" type="button" data-kind="tab" data-focus-key="tab-${esc(item.id)}" data-idx="${i}" title="${esc(item.title || untitledTab)}\n${esc(item.url || item.domain)}">
                 ${renderTargetIcon(item.faviconUrl, '🌐')}
                 <div class="t-meta">
                   <div class="t-title">${esc(item.title || untitledTab)}</div>
@@ -1766,18 +1748,22 @@
         winsEl.innerHTML = wins.length
           ? wins.map((w, i) => `
             <div class="target-item">
-              <button class="target-main" type="button" data-kind="win" data-idx="${i}" title="${esc(w.title || untitledWin)}\n${esc(w.processName)} (PID ${esc(w.pid)})">
+              <button class="target-main" type="button" data-kind="win" data-focus-key="win-${esc(w.id)}" data-idx="${i}" title="${esc(w.title || untitledWin)}\n${esc(w.processName)} (PID ${esc(w.pid)})">
                 ${renderTargetIcon(w.iconUrl, '🪟')}
                 <div class="t-meta">
                   <div class="t-title">${esc(w.title || untitledWin)}</div>
                   <div class="t-sub">${esc(w.processName)} · PID ${esc(w.pid)}${w.minimized ? esc(minTag) : ''}</div>
                 </div>
               </button>
-              ${w.hwnd > 0 ? `<button class="target-locate" type="button" data-hwnd="${esc(w.hwnd)}" aria-label="${esc(t('targets.locateAria', { title: w.title }))}" title="${esc(locateTitle)}">${esc(locateBtn)}</button>` : ''}
+              ${w.hwnd > 0 ? `<button class="target-locate" data-focus-key="locate-${esc(w.id)}" type="button" data-hwnd="${esc(w.hwnd)}" aria-label="${esc(t('targets.locateAria', { title: w.title }))}" title="${esc(locateTitle)}">${esc(locateBtn)}</button>` : ''}
             </div>
           `).join('')
           : `<div class="row"><span class="desc">${esc(q ? t('targets.shortNoWinsMatch', { query: rawQ.trim() }) : t('targets.shortNoWins'))}</span>${q ? `<button class="btn btn-sm" data-clear-q="1" type="button">${esc(clearLabel)}</button>` : ''}</div>`;
 
+        if (focusKey) {
+          const btn = [...document.querySelectorAll('[data-focus-key]')].find(el => el.dataset.focusKey === focusKey);
+          (btn || document.getElementById('target-search'))?.focus({preventScroll:true});
+        }
         tabsEl.querySelectorAll('.target-main').forEach(btn => {
           btn.addEventListener('click', () => void attachTarget(tabs[Number(btn.dataset.idx)]));
         });
@@ -1817,16 +1803,21 @@
         showToast(t('toast.attachFailed'));
       }
 
+      let targetsPending = false;
       async function loadTargets() {
+        if (targetsPending) return false;
+        targetsPending = true;
         try {
           const res = await fetch(apiUrl('/api/targets?windows=1'), { headers: apiHeaders() });
           const data = await res.json();
           if (data.ok && data.data) {
+            const changed = JSON.stringify([latestTargets.tabs,latestTargets.windows,latestTargets.chromeState]) !==
+              JSON.stringify([data.data.tabs,data.data.windows,data.data.chromeState]);
             latestTargets = data.data;
-            renderTargets();
+            if (changed) renderTargets();
             return true;
           }
-        } catch {}
+        } catch {} finally { targetsPending = false; }
         return false;
       }
 
@@ -1883,7 +1874,7 @@
           const res = await fetch(apiUrl('/api/state'), { headers: apiHeaders() });
           const data = await res.json();
           if (!data.ok) return;
-          latestVersion = data.version || '2.3.2';
+          latestVersion = data.version || '—';
           const verPill = document.getElementById('ver-pill');
           if (verPill) {
             verPill.textContent = `v${latestVersion}`;
@@ -1905,7 +1896,8 @@
       void pollUpdateStatus();
       setInterval(() => {
         void loadState();
-        if (activeTab === 'targets') void loadTargets();
+        if (!document.hidden && activeTab === 'doctor' && !updatePollTimer) void pollUpdateStatus();
+        if (!document.hidden && activeTab === 'targets' && currentSettings.liveTargetsAutoRefresh !== false) void loadTargets();
       }, 4000);
     })();
   </script>

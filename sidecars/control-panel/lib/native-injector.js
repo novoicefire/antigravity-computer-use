@@ -397,6 +397,7 @@
         const dyn = typeof val?.get === 'function' ? val.get('dynamicContextCategories') : null;
         if (
           dyn &&
+          typeof dyn.providers?.get === 'function' &&
           typeof dyn.providers?.has === 'function' &&
           typeof dyn.providers?.set === 'function' &&
           typeof dyn.providers?.delete === 'function' &&
@@ -416,42 +417,44 @@
     }
   }
 
-  function createDynamicCuProvider() {
+  const ownedProviders = new Map();
+  function createDynamicCuProvider(trigger) {
     return {
-      trigger: 'cu',
-      categoryLabel: 'Computer Use',
+      trigger,
+      categoryLabel: trigger === 'cu' ? 'Computer Use' : trigger === 'tab' ? 'Chrome' : 'Windows',
       categoryIconUri: 'computer',
       description: tUi(getLocale(), 'mention.categoryDesc'),
       supportsMultiWord: true,
-      query: term => buildDynamicMentionItems(term),
+      query: term => buildDynamicMentionItems(trigger === 'cu' ? String(term || '') :
+        trigger + ':' + String(term || '').replace(/^(cu|tab|win):/i, '')),
     };
   }
 
-  function syncDynamicMentionCategory() {
+  function syncDynamicMentionCategory(refresh = false) {
     const dyn = registeredDyn || findDynamicContextCategories();
     if (!dyn) return false;
     registeredDyn = dyn;
-
     if (!dynKeepAliveListener && typeof dyn.subscribe === 'function') {
-      dynKeepAliveListener = () => {
-        if (disposed || !settings.mentionMenuEnabled) return;
-        if (!dyn.providers.has('cu')) {
-          dyn.providers.set('cu', createDynamicCuProvider());
-          notifyDynamicListeners(dyn, dynKeepAliveListener);
-        }
-      };
+      dynKeepAliveListener = () => { if (!disposed) syncDynamicMentionCategory(); };
       dyn.subscribe(dynKeepAliveListener);
     }
-
-    const wantEnabled = !disposed && Boolean(settings.mentionMenuEnabled);
-    const currentlyRegistered = dyn.providers.has('cu');
-    if (wantEnabled && !currentlyRegistered) {
-      dyn.providers.set('cu', createDynamicCuProvider());
-      notifyDynamicListeners(dyn, dynKeepAliveListener);
-    } else if (!wantEnabled && currentlyRegistered) {
-      dyn.providers.delete('cu');
-      notifyDynamicListeners(dyn, dynKeepAliveListener);
+    let changed = false;
+    for (const key of ['cu','tab','win']) {
+      const existing = dyn.providers.get(key);
+      const ours = existing && existing === ownedProviders.get(key);
+      if (!disposed && settings.mentionMenuEnabled) {
+        if (!existing || (ours && refresh)) {
+          const provider = createDynamicCuProvider(key);
+          ownedProviders.set(key, provider);
+          dyn.providers.set(key, provider);
+          changed = true;
+        }
+      } else if (ours) {
+        dyn.providers.delete(key);
+        changed = true;
+      }
     }
+    if (changed) notifyDynamicListeners(dyn, dynKeepAliveListener);
     return true;
   }
 
@@ -629,10 +632,8 @@
   function restoreNativeMentionCategory() {
     if (registeredDyn) {
       try {
-        if (registeredDyn.providers.has('cu')) {
-          registeredDyn.providers.delete('cu');
-          notifyDynamicListeners(registeredDyn, dynKeepAliveListener);
-        }
+        syncDynamicMentionCategory();
+        ownedProviders.clear();
         if (dynKeepAliveListener) {
           registeredDyn.listeners?.delete?.(dynKeepAliveListener);
         }
@@ -1552,14 +1553,16 @@
 
   globalThis.__computerUseNative = {
     bundleHash,
+    registeredTriggers: () => [...ownedProviders.keys()].filter(key => registeredDyn?.providers.get(key) === ownedProviders.get(key)),
+    isReady: () => !disposed &&
+      (!settings.mentionMenuEnabled || categoryHookInstalled ||
+        (ownedProviders.has('cu') && registeredDyn?.providers.get('cu') === ownedProviders.get('cu'))) &&
+      (!settings.sidebarEntryEnabled || Boolean(sidebarMountEl?.isConnected)),
     onHostReply,
     applySettings(next) {
       if (next && typeof next === 'object') {
         settings = { ...settings, ...next };
-        if (registeredDyn && settings.mentionMenuEnabled && !disposed && registeredDyn.providers.has('cu')) {
-          registeredDyn.providers.set('cu', createDynamicCuProvider());
-          notifyDynamicListeners(registeredDyn, dynKeepAliveListener);
-        }
+        if (registeredDyn) syncDynamicMentionCategory(true);
         nudgeMentionCategoriesMemo();
         syncUI();
         for (const fn of [...settingsListeners]) {

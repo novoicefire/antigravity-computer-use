@@ -113,15 +113,30 @@ export function sanitizeSettingsPatch(patch, base = DEFAULT_SETTINGS) {
   return next;
 }
 
-export function createSettingsStore({ dataDir = getPluginDataDir() } = {}) {
+export function createSettingsStore({ dataDir = getPluginDataDir(), env = process.env } = {}) {
   const filePath = getSettingsFilePath(dataDir);
   const listeners = new Set();
 
+  function effective(saved) {
+    const values = { ...saved };
+    if (/^(false|off|no|0)$/i.test(env.CUA_AUTO_UPDATE || '')) values.autoUpdateEnabled = false;
+    if (/^(true|on|yes|1)$/i.test(env.CUA_EXCLUDE_FROM_CAPTURE || '')) values.excludeFromCapture = true;
+    if (!saved.explicitInterval && saved.autoUpdateIntervalHours === 6 && env.CUA_AUTO_UPDATE_INTERVAL_HOURS)
+      values.autoUpdateIntervalHours = sanitizeSettingsPatch({autoUpdateIntervalHours:env.CUA_AUTO_UPDATE_INTERVAL_HOURS}).autoUpdateIntervalHours;
+    if (!saved.explicitHold && saved.glowHoldSec === 3.5 && env.CUA_GLOW_HOLD_SEC)
+      values.glowHoldSec = sanitizeSettingsPatch({glowHoldSec:env.CUA_GLOW_HOLD_SEC}).glowHoldSec;
+    delete values.explicitInterval;
+    delete values.explicitHold;
+    return values;
+  }
   const load = () => {
     try {
       if (existsSync(filePath)) {
         const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
-        return sanitizeSettingsPatch(parsed, DEFAULT_SETTINGS);
+        const saved = sanitizeSettingsPatch(parsed, DEFAULT_SETTINGS);
+        if (parsed.explicitInterval === true) saved.explicitInterval = true;
+        if (parsed.explicitHold === true) saved.explicitHold = true;
+        return saved;
       }
     } catch {
       // 檔案損毀時回退預設設定
@@ -143,20 +158,22 @@ export function createSettingsStore({ dataDir = getPluginDataDir() } = {}) {
     dataDir,
     get() {
       current = load();
-      return { ...current };
+      return effective(current);
     },
     update(patch) {
       const next = sanitizeSettingsPatch(patch, load());
+      if (Number.isFinite(patch?.autoUpdateIntervalHours)) next.explicitInterval = true;
+      if (Number.isFinite(patch?.glowHoldSec)) next.explicitHold = true;
       atomicWriteJson(filePath, next);
       current = next;
       for (const listener of listeners) {
         try {
-          listener({ ...current });
+          listener(effective(current));
         } catch {
           // 忽略單一監聽者異常
         }
       }
-      return { ...current };
+      return effective(current);
     },
     reset() {
       const next = { ...DEFAULT_SETTINGS };
@@ -164,10 +181,10 @@ export function createSettingsStore({ dataDir = getPluginDataDir() } = {}) {
       current = next;
       for (const listener of listeners) {
         try {
-          listener({ ...current });
+          listener(effective(current));
         } catch {}
       }
-      return { ...current };
+      return effective(current);
     },
     subscribe(listener) {
       listeners.add(listener);

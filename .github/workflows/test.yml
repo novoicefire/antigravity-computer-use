@@ -37,7 +37,12 @@ jobs:
       - name: Run Sidecar Node.js tests, syntax checks, and release build verification
         run: |
           node --check sidecars/control-panel/lib/native-bindings.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check sidecars/control-panel/lib/native-page.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check sidecars/control-panel/lib/native-injector.js
-          node --test tests/test_sidecar.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/*.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/build-release.mjs dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

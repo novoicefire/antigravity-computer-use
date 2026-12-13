@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+from pathlib import Path
 import concurrent.futures
 import copy
 import ctypes
@@ -162,16 +164,67 @@ def is_glow_enabled() -> bool:
 def get_glow_hold_sec() -> float:
     settings = load_shared_settings()
     val = settings.get("glowHoldSec")
-    if isinstance(val, (int, float)) and val >= 0.5:
+    if isinstance(val, (int, float)) and val >= 0.5 and (val != 3.5 or settings.get("explicitHold")):
         return float(val)
     return IDLE_HOLD_SEC
 
 
 def is_exclude_from_capture() -> bool:
     settings = load_shared_settings()
-    if isinstance(settings.get("excludeFromCapture"), bool):
-        return settings["excludeFromCapture"]
-    return EXCLUDE_OVERLAY_FROM_CAPTURE
+    return bool(settings.get("excludeFromCapture")) or os.getenv("CUA_EXCLUDE_FROM_CAPTURE", "").lower() in ("1","yes","on","true")
+
+
+_RULE_LOCK = threading.Lock()
+
+
+def sync_owned_rules(directory, desired, only=None):
+    """Only touch unmodified files recorded in this install's ownership ledger."""
+    root = Path(directory)
+    ledger = Path(get_shared_plugin_data_dir()) / "owned-rules.json"
+    with _RULE_LOCK:
+        try:
+            records = json.loads(ledger.read_text(encoding="utf8"))
+            if not isinstance(records, dict):
+                return 0
+        except FileNotFoundError:
+            records = {}
+        except (OSError, ValueError):
+            return 0
+        removed = 0
+        before = records.copy()
+        if desired:
+            root.mkdir(parents=True, exist_ok=True)
+        for name in (set(records) | set(desired)):
+            if (only and name != only) or not re.fullmatch(r"chrome-tab-[^/\\:]+\.md", name):
+                continue
+            path = root / name
+            try:
+                if path.is_symlink():
+                    continue
+                exists = path.exists()
+                if exists and hashlib.sha256(path.read_bytes()).hexdigest() != records.get(name):
+                    continue
+                if name not in desired:
+                    if exists:
+                        path.unlink()
+                        removed += 1
+                    records.pop(name, None)
+                    continue
+                body = desired[name].encode("utf8")
+                digest = hashlib.sha256(body).hexdigest()
+                if exists and digest == records.get(name):
+                    continue
+                with path.open("wb" if exists else "xb") as handle:
+                    handle.write(body)
+                records[name] = digest
+            except OSError:
+                continue
+        if records != before:
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ledger.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(records), encoding="utf8")
+            tmp.replace(ledger)
+        return removed
 
 
 def should_sync_legacy_chrome_tab_rules(settings: dict | None = None, runtime_state: dict | None = None) -> bool:
@@ -300,11 +353,6 @@ def update_needs_process_restart(changed_files) -> bool:
     return False
 
 
-def sidecar_command_is_computer_use(command_line: str) -> bool:
-    text = str(command_line or "").replace("/", "\\").lower()
-    return "sidecars\\control-panel\\main.mjs" in text
-
-
 def allow_click_is_active(now_ms: float | None = None) -> bool:
     path = os.path.join(get_shared_plugin_data_dir(), "allow-click.json")
     try:
@@ -321,26 +369,34 @@ def allow_click_is_active(now_ms: float | None = None) -> bool:
     return moment - float(updated) < 70_000.0
 
 
-def stop_computer_use_sidecar() -> None:
-    """只結束 Computer Use sidecar。restart_policy 會把它拉起來。"""
-    if os.name != "nt":
-        return
-    script = (
-        "Get-CimInstance Win32_Process | Where-Object { "
-        "$_.CommandLine -and ("
-        "$_.CommandLine -like '*sidecars\\control-panel\\main.mjs*' -or "
-        "$_.CommandLine -like '*sidecars/control-panel/main.mjs*'"
-        ") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
-    )
+def request_sidecar_restart(plugin_root):
+    """Ask this instance to exit itself. Never search or kill another process."""
+    state = read_sidecar_runtime_state()
+    instance = state.get("instanceId", "")
+    if not isinstance(instance, str) or not re.fullmatch(r"[a-f0-9-]{36}", instance):
+        return False
+    if os.path.normcase(os.path.realpath(plugin_root)) != os.path.normcase(state.get("pluginRoot") or ""):
+        return False
+    if not 0 <= time.time() * 1000 - state.get("updatedAt", 0) < 30000:
+        return False
+    path = Path(get_shared_plugin_data_dir()) / ("restart-" + instance + ".json")
     try:
-        subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            capture_output=True,
-            timeout=12,
-            creationflags=0x08000000,
-        )
-    except Exception:
-        pass
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"pid":state["pid"], "instanceId":instance}), encoding="utf8")
+        tmp.replace(path)
+        return True
+    except (OSError, KeyError):
+        return False
+
+
+def update_interval_seconds(shared):
+    raw = shared.get("autoUpdateIntervalHours", 6)
+    if raw == 6 and not shared.get("explicitInterval"):
+        raw = os.getenv("CUA_AUTO_UPDATE_INTERVAL_HOURS", "6")
+    try:
+        return round(min(168, max(0, float(raw))) * 10) * 360
+    except (ValueError, TypeError):
+        return 21600
 
 
 def discover_cua_driver_binary() -> str:
@@ -373,13 +429,8 @@ def discover_cua_driver_binary() -> str:
 def run_safe_auto_update(plugin_root: str, force: bool = False) -> dict:
     """安全背景自動更新（僅於 main 分支且無本機修改時執行 git pull --ff-only，支援 settings.json 熱載入）。"""
     shared = load_shared_settings()
-    if isinstance(shared.get("autoUpdateEnabled"), bool):
-        if not shared["autoUpdateEnabled"]:
-            return {"status": "disabled"}
-    else:
-        enabled = os.environ.get("CUA_AUTO_UPDATE", "true").strip().lower()
-        if enabled in ("0", "false", "no", "off"):
-            return {"status": "disabled"}
+    if shared.get("autoUpdateEnabled") is False or os.getenv("CUA_AUTO_UPDATE", "").strip().lower() in ("0","false","no","off"):
+        return {"status":"disabled"}
 
     if not os.path.isdir(os.path.join(plugin_root, ".git")):
         return {"status": "not_git"}
@@ -388,15 +439,9 @@ def run_safe_auto_update(plugin_root: str, force: bool = False) -> dict:
     if not git_bin:
         return {"status": "no_git"}
 
-    try:
-        if isinstance(shared.get("autoUpdateIntervalHours"), (int, float)):
-            interval_hours = max(0.0, float(shared["autoUpdateIntervalHours"]))
-        else:
-            interval_hours = max(0.0, float(os.environ.get("CUA_AUTO_UPDATE_INTERVAL_HOURS", "6")))
-    except ValueError:
-        interval_hours = 6.0
-
-    marker_path = os.path.join(tempfile.gettempdir(), "antigravity_computer_use_last_update_check.txt")
+    interval_hours = update_interval_seconds(shared) / 3600
+    identity = hashlib.sha256(os.path.normcase(os.path.realpath(plugin_root)).encode()).hexdigest()[:16]
+    marker_path = os.path.join(tempfile.gettempdir(), f"computer-use-check-{identity}.txt")
     now_ts = time.time()
     if not force and interval_hours > 0 and os.path.isfile(marker_path):
         try:
@@ -559,7 +604,10 @@ BASE_OUTER_GLOW = 14
 BASE_CORE_THICKNESS = 4
 BASE_INNER_GLOW = 30
 BASE_CORNER_RADIUS = 10
-IDLE_HOLD_SEC = float(os.environ.get("CUA_GLOW_HOLD_SEC", "5.0"))
+try:
+    IDLE_HOLD_SEC = min(15, max(0.5, float(os.getenv("CUA_GLOW_HOLD_SEC", "3.5"))))
+except ValueError:
+    IDLE_HOLD_SEC = 3.5
 BROWSER_TAB_HOLD_SEC = max(IDLE_HOLD_SEC, 9.0)
 PENDING_REVEAL_MAX_SEC = 25.0
 FADE_OUT_SEC = 0.75
@@ -1728,21 +1776,7 @@ class CuaMcpGlowProxy:
         )
 
     def _cleanup_legacy_chrome_tab_rules(self) -> int:
-        """當 Sidecar 原生 @ 選單啟用時，自動清理舊版殘留的 chrome-tab-*.md 以保持 rules/ 零汙染。"""
-        removed = 0
-        try:
-            if not os.path.isdir(self._rules_dir):
-                return 0
-            for existing in os.listdir(self._rules_dir):
-                if existing.startswith(CHROME_TAB_RULE_PREFIX) and existing.endswith(".md"):
-                    try:
-                        os.remove(os.path.join(self._rules_dir, existing))
-                        removed += 1
-                    except OSError:
-                        pass
-        except Exception:
-            pass
-        return removed
+        return sync_owned_rules(self._rules_dir, {})
 
     def _sync_current_viewing_rule_fast(self, tabs_list: list[dict]) -> None:
         """當使用者在既有分頁間切換時，於降級模式下更新 ~/.gemini/config/rules/chrome-tab-current.md。"""
@@ -1753,22 +1787,9 @@ class CuaMcpGlowProxy:
                 (t for t in tabs_list if t.get("viewing")),
                 next((t for t in tabs_list if t.get("window_active")), None),
             )
-            fpath = os.path.join(self._rules_dir, "chrome-tab-current.md")
-            if not current_tab:
-                if os.path.isfile(fpath):
-                    os.remove(fpath)
-                return
-            os.makedirs(self._rules_dir, exist_ok=True)
-            content = self._build_current_tab_rule_content(current_tab)
-            if os.path.isfile(fpath):
-                try:
-                    with open(fpath, "r", encoding="utf-8") as f:
-                        if f.read() == content:
-                            return
-                except Exception:
-                    pass
-            with open(fpath, "w", encoding="utf-8") as f:
-                f.write(content)
+            name = "chrome-tab-current.md"
+            desired = {name: self._build_current_tab_rule_content(current_tab)} if current_tab else {}
+            sync_owned_rules(self._rules_dir, desired, only=name)
         except Exception:
             pass
 
@@ -1785,54 +1806,24 @@ class CuaMcpGlowProxy:
             for slot_idx, t in enumerate(win_tabs):
                 t["_slot_idx"] = slot_idx
 
-            # Pass 1: 相同位置 + 相同網址
-            for i, t in enumerate(win_tabs):
-                url = t.get("url") or ""
-                for pi, pt in enumerate(prev_list):
-                    if pi not in used_prev_indices and pt.get("_slot_idx") == i and (pt.get("url") or "") == url:
-                        assigned[i] = pt["stable_id"]
-                        used_prev_indices.add(pi)
-                        break
+            # Only carry an identity across refresh when the key is unique on both sides.
+            for fields in (("tab_id",), ("url", "title"), ("url",)):
+                def group(rows):
+                    result = {}
+                    for index, row in enumerate(rows):
+                        key = tuple(row.get(k) for k in fields)
+                        if all(key):
+                            result.setdefault(key, []).append(index)
+                    return result
 
-            # Pass 2: 分頁順序拖曳變動，但網址 + 標題完全一致
-            for i, t in enumerate(win_tabs):
-                if assigned[i] is not None:
-                    continue
-                url = t.get("url") or ""
-                title = t.get("title") or ""
-                for pi, pt in enumerate(prev_list):
-                    if (
-                        pi not in used_prev_indices
-                        and (pt.get("url") or "") == url
-                        and (pt.get("title") or "") == title
-                    ):
-                        assigned[i] = pt["stable_id"]
-                        used_prev_indices.add(pi)
-                        break
-
-            # Pass 3: 網址一致（例如 Gmail 收件匣未讀數更新導致標題微調）
-            for i, t in enumerate(win_tabs):
-                if assigned[i] is not None:
-                    continue
-                url = t.get("url") or ""
-                if not url:
-                    continue
-                for pi, pt in enumerate(prev_list):
-                    if pi not in used_prev_indices and (pt.get("url") or "") == url:
-                        assigned[i] = pt["stable_id"]
-                        used_prev_indices.add(pi)
-                        break
-
-            # Pass 4: 分頁總數未變且位於同一槽位（使用者在該已綁定分頁內點擊連結導覽至新網址）
-            if len(win_tabs) == len(prev_list):
-                for i, t in enumerate(win_tabs):
-                    if assigned[i] is not None:
-                        continue
-                    for pi, pt in enumerate(prev_list):
-                        if pi not in used_prev_indices and pt.get("_slot_idx") == i:
-                            assigned[i] = pt["stable_id"]
+                previous = group(prev_list)
+                for key, indices in group(win_tabs).items():
+                    old = previous.get(key, [])
+                    if len(indices) == len(old) == 1:
+                        i, pi = indices[0], old[0]
+                        if assigned[i] is None and pi not in used_prev_indices:
+                            assigned[i] = prev_list[pi]["stable_id"]
                             used_prev_indices.add(pi)
-                            break
 
             # Pass 5: 全新開啟的分頁配發新 stable_id
             active_sids_in_win: set[str] = set()
@@ -1910,6 +1901,9 @@ class CuaMcpGlowProxy:
         try:
             with self._stable_lock:
                 payload = {
+                    "schemaVersion": 2,
+                    "updatedAt": int(time.time() * 1000),
+                    "liveTabs": [dict(t) for t in self._stable_id_to_latest.values()],
                     "tabs": dict(self._historical_tab_meta),
                     "targets": dict(self._historical_target_hwnd),
                 }
@@ -1955,34 +1949,12 @@ class CuaMcpGlowProxy:
         h_title = (hist.get("title") or "").strip()
         h_wid = int(hist.get("window_id") or 0)
 
-        # 1. 同視窗 + 同 URL
-        if h_wid > 0 and h_url:
-            for t in live_tabs:
-                if int(t.get("window_id") or 0) == h_wid and (t.get("url") or "").strip() == h_url:
-                    return t
-        # 2. URL + 標題完全相符
-        if h_url and h_title:
-            for t in live_tabs:
-                if (t.get("url") or "").strip() == h_url and (t.get("title") or "").strip() == h_title:
-                    return t
-        # 3. URL 相符（忽略 hash 差異）
-        if h_url:
-            base_h = h_url.split("#", 1)[0]
-            for t in live_tabs:
-                if ((t.get("url") or "").strip()).split("#", 1)[0] == base_h:
-                    return t
-        # 4. 正規化標題相符
-        if h_title:
-            best_t = None
-            best_sc = 0
-            for t in live_tabs:
-                sc = titles_match_browser_tab(t.get("title") or "", h_title)
-                if sc > best_sc:
-                    best_sc = sc
-                    best_t = t
-            if best_t and best_sc >= 80:
-                return best_t
-        return None
+        candidates = [t for t in live_tabs if h_url and t.get("url") == h_url]
+        if len(candidates) > 1 and h_wid:
+            candidates = [t for t in candidates if int(t.get("window_id") or 0) == h_wid]
+        if len(candidates) > 1 and h_title:
+            candidates = [t for t in candidates if t.get("title") == h_title]
+        return candidates[0] if len(candidates) == 1 else None
 
     def _prune_closed_windows_stable_tabs(self, open_wids: set[int]) -> None:
         with self._stable_lock:
@@ -2076,30 +2048,7 @@ class CuaMcpGlowProxy:
             if current_tab:
                 desired_files["chrome-tab-current.md"] = self._build_current_tab_rule_content(current_tab)
 
-            # 寫入或更新現有分頁規則（內容未變就不重複寫碟）
-            for fname, content in desired_files.items():
-                fpath = os.path.join(self._rules_dir, fname)
-                need_write = True
-                if os.path.isfile(fpath):
-                    try:
-                        with open(fpath, "r", encoding="utf-8") as f:
-                            if f.read() == content:
-                                need_write = False
-                    except Exception:
-                        pass
-                if need_write:
-                    with open(fpath, "w", encoding="utf-8") as f:
-                        f.write(content)
-
-            # 清理已關閉的舊分頁規則
-            for existing in os.listdir(self._rules_dir):
-                if existing.startswith(CHROME_TAB_RULE_PREFIX) and existing.endswith(".md"):
-                    if existing not in desired_files:
-                        try:
-                            os.remove(os.path.join(self._rules_dir, existing))
-                        except Exception:
-                            pass
-
+            sync_owned_rules(self._rules_dir, desired_files)
             return len(desired_files)
         except Exception:
             return 0
@@ -2367,29 +2316,28 @@ class CuaMcpGlowProxy:
                 return
             time.sleep(0.1)
 
-        try:
-            interval_hours = max(0.5, float(os.environ.get("CUA_AUTO_UPDATE_INTERVAL_HOURS", "6")))
-        except ValueError:
-            interval_hours = 6.0
-        sleep_ticks = max(600, int(interval_hours * 3600))
-
+        last_check = None
+        previous = None
         while self._running:
-            try:
-                res = run_safe_auto_update(self._plugin_root, force=False)
-                if res.get("status") == "updated":
-                    self._auto_update_result = res
-                    if res.get("restart_needed"):
-                        self._pending_code_restart = True
-            except Exception:
-                pass
-
-            for _ in range(sleep_ticks):
-                if not self._running:
-                    return
-                if getattr(self, "_pending_code_restart", False) and self._client_inflight == 0 and not allow_click_is_active():
-                    stop_computer_use_sidecar()
-                    os._exit(0)
-                time.sleep(1.0)
+            settings = load_shared_settings()
+            interval = update_interval_seconds(settings)
+            enabled = settings.get("autoUpdateEnabled", True)
+            now = time.monotonic()
+            # Zero disables launch cooldown, not a busy loop.
+            if last_check is None or previous != (interval, enabled) or now - last_check >= (interval or 21600):
+                previous = (interval, enabled)
+                last_check = now
+                try:
+                    result = run_safe_auto_update(self._plugin_root)
+                    if result.get("status") == "updated":
+                        self._auto_update_result = result
+                        self._pending_code_restart = result.get("restart_needed", False)
+                except Exception:
+                    pass
+            if getattr(self, "_pending_code_restart", False) and self._client_inflight == 0 and not allow_click_is_active():
+                request_sidecar_restart(self._plugin_root)
+                os._exit(0)
+            time.sleep(1.0)
 
     # -- Virtual MCP App Tools & Resources ----------------------------------
     # 注意：v2.0 起已統一整合為官方 Sidecar「Computer Use 設定與控制台」面板，
@@ -2913,10 +2861,6 @@ class CuaMcpGlowProxy:
             matched = self._match_historical_tab_to_live(tab_id)
             if matched:
                 return dict(matched)
-            with self._stable_lock:
-                hist = self._historical_tab_meta.get(tab_id)
-                if hist:
-                    return dict(hist)
         return None
 
     def _try_cdp_heuristic_rescue(
@@ -3381,6 +3325,9 @@ class CuaMcpGlowProxy:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--cleanup-owned-rules"]:
+        sync_owned_rules(os.path.expanduser("~/.gemini/config/rules"), {})
+        return
     if len(sys.argv) >= 2 and sys.argv[1] == "--devtools-proxy":
         from cua_devtools_glow_proxy import run_devtools_glow_proxy
 

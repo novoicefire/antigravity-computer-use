@@ -35,7 +35,9 @@ jobs:
       - name: Run Python test suite
         run: |
           python -m pytest -v tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -45,10 +47,15 @@ jobs:
       - name: Run Node.js syntax checks and Sidecar tests
         run: |
           node --check sidecars/control-panel/lib/native-bindings.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check sidecars/control-panel/lib/native-page.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check sidecars/control-panel/lib/native-injector.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check scripts/build-release.mjs
-          node --test tests/test_sidecar.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/*.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Resolve release tag & build release archive
         id: build
@@ -58,7 +65,10 @@ jobs:
         run: |
           $tag = if ($env:INPUT_TAG -and $env:INPUT_TAG.Trim()) { $env:INPUT_TAG.Trim() } else { "$env:GITHUB_REF_NAME" }
           if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
+          $commit = git rev-parse --verify "refs/tags/$tag^{commit}"
+          if ($LASTEXITCODE -ne 0 -or $commit -ne $env:GITHUB_SHA) { throw "Build from the matching tag commit only." }
           $json = node scripts/build-release.mjs dist --tag $tag | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "version=$($json.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "zip_path=dist/$($json.zipName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -107,12 +117,7 @@ jobs:
           $tag = $env:REL_TAG
           $zip = $env:REL_ZIP
           $sha = $env:REL_SHA
-          $exists = $false
           gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { $exists = $true }
-          if ($exists) {
-            gh release edit $tag --title "Computer Use $tag" --notes-file "dist/release-notes.md"
-            gh release upload $tag $zip $sha --clobber
-          } else {
-            gh release create $tag $zip $sha --title "Computer Use $tag" --notes-file "dist/release-notes.md"
-          }
+          if ($LASTEXITCODE -eq 0) { throw "Release already exists. Publish a new tag instead." }
+          gh release create $tag $zip $sha --verify-tag --title "Computer Use $tag" --notes-file "dist/release-notes.md"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

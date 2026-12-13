@@ -101,7 +101,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
   }
 
   return function ComputerUseManagementPage() {
-    const initialVer = String(globalThis.__computerUseConfig?.version || '2.3.2');
+    const initialVer = String(globalThis.__computerUseConfig?.version || '—');
     const [tab, setTab] = R.useState('settings');
     const [version, setVersion] = R.useState(initialVer);
     const [cdpConnected, setCdpConnected] = R.useState(false);
@@ -171,7 +171,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
 
     const loadTargets = R.useCallback(async () => {
       try {
-        const data = await hostCall('targets.listMaterialized', { includeDesktopWindows: true });
+        const data = await hostCall('targets.list', { includeDesktopWindows: true });
         if (data) setTargets(data);
       } catch {}
     }, []);
@@ -181,7 +181,8 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
       try {
         const info = await hostCall('update.check', { force: !quiet, locale: loc });
         if (info) setUpdateInfo(info);
-      } catch {
+      } catch (err) {
+        setUpdateInfo({error:err.message});
       } finally {
         if (!quiet) setCheckingUpdate(false);
       }
@@ -221,7 +222,6 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
 
     R.useEffect(() => {
       void loadState();
-      void loadTargets();
       return () => stopUpdatePolling();
     }, [loadState, loadTargets, stopUpdatePolling]);
 
@@ -238,11 +238,26 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
 
     R.useEffect(() => {
       if (tab === 'doctor') {
+        const observe = () => {
+          if (document.hidden || updatePollRef.current) return;
+          void hostCall('update.status', {locale}).then(st => {
+            if (st?.running) {
+              setUpdateStatus(st);
+              startUpdatePolling();
+            } else if (st?.finishedAt) setUpdateStatus(st);
+          }).catch(() => {});
+        };
+        observe();
         void loadDoctor(locale);
         void checkUpdates(true, locale);
+        const timer = setInterval(observe, 4000);
+        return () => clearInterval(timer);
       }
       if (tab === 'targets') void loadTargets();
-    }, [tab, locale, loadDoctor, checkUpdates, loadTargets]);
+      if (tab !== 'targets' || !settings.liveTargetsAutoRefresh) return;
+      const timer = setInterval(() => { if (!document.hidden) void loadTargets(); }, 4000);
+      return () => clearInterval(timer);
+    }, [tab, locale, loadDoctor, checkUpdates, loadTargets, startUpdatePolling, settings.liveTargetsAutoRefresh]);
 
     const updateSetting = async (patch, msg = t('toast.saved')) => {
       setSettings(prev => ({ ...prev, ...patch }));
@@ -304,9 +319,9 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
       }
     };
 
-    const runUpdate = async upgradeDriver => {
+    const runUpdate = async mode => {
       try {
-        const st = await hostCall('update.start', { upgradeDriver, locale });
+        const st = await hostCall('update.start', { mode, locale });
         if (st) {
           setUpdateStatus(st);
           if (st.running) startUpdatePolling();
@@ -328,6 +343,12 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
     };
 
     const attachTarget = async target => {
+      try {
+        target = { ...target, ...await hostCall('targets.materialize', { target }) };
+      } catch {
+        flashToast(t('toast.attachFailed'));
+        return;
+      }
       if (onAttachTarget?.(target)?.ok) {
         flashToast(t('toast.attached', { title: target.title || '' }));
         return;
@@ -390,11 +411,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
         ? { level: 'info', text: t('pill.chrome.approval') }
         : { level: 'warn', text: t('pill.chrome.notEnabled') };
 
-    const updatePill = updateInfo?.hasUpdate
-      ? { level: 'info', highlight: true, text: t('pill.ver.pluginUpdate', { version: updateInfo.latestVersion }) }
-      : updateInfo?.driverHasUpdate
-        ? { level: 'info', highlight: true, text: t('pill.ver.driverUpdate', { version: updateInfo.latestDriverVersion }) }
-        : { level: 'pass', highlight: false, text: t('pill.ver.upToDate', { version }) };
+    const updatePill = updateView(updateInfo, version, t);
 
     // 健檢問題優先排序
     const levelWeight = { fail: 0, warn: 1, pass: 2 };
@@ -420,7 +437,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
         }, t('doctor.fixCopyUrl'));
       }
       if (check.id === 'cua-driver') {
-        return h('button', { type: 'button', className: 'cu-page-btn cu-sm', disabled: Boolean(updateStatus?.running), onClick: () => void runUpdate(true) }, t('doctor.fixUpgradeDriver'));
+        return h('button', { type: 'button', className: 'cu-page-btn cu-sm', disabled: Boolean(updateStatus?.running), onClick: () => void runUpdate('driver') }, t('doctor.fixUpgradeDriver'));
       }
       return null;
     };
@@ -1036,26 +1053,8 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                 h(
                   SettingRow,
                   {
-                    title: (updateInfo?.hasUpdate && updateInfo?.driverHasUpdate)
-                      ? t('update.titleBoth', { pluginVer: updateInfo.latestVersion, driverVer: updateInfo.latestDriverVersion })
-                      : updateInfo?.hasUpdate
-                        ? t('update.titlePlugin', { latest: updateInfo.latestVersion, current: version })
-                        : updateInfo?.driverHasUpdate
-                          ? t('update.titleDriver', { latest: updateInfo.latestDriverVersion, current: updateInfo.driverVersion })
-                          : t('update.titleCurrent', { version, commit: updateInfo?.currentCommit ? ` · ${updateInfo.currentCommit}` : '' }),
-                    desc: (updateInfo?.hasUpdate && updateInfo?.driverHasUpdate)
-                      ? t('update.descBoth')
-                      : updateInfo?.hasUpdate
-                        ? t('update.descPlugin')
-                        : updateInfo?.driverHasUpdate
-                          ? t('update.descDriver', { version })
-                          : updateInfo?.error
-                            ? t('update.descError', { error: updateInfo.error })
-                            : updateInfo?.dirty
-                              ? t('update.descDirty')
-                              : updateInfo?.latestVersion
-                                ? t('update.descSynced', { driver: updateInfo.driverVersion ? ` (v${updateInfo.driverVersion})` : '' })
-                                : t('update.descIdle'),
+                    title: updatePill.title,
+                    desc: updatePill.desc,
                     right: h(
                       'div',
                       { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
@@ -1065,32 +1064,32 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                         disabled: checkingUpdate || Boolean(updateStatus?.running),
                         onClick: () => void checkUpdates(false, locale),
                       }, checkingUpdate ? t('update.btnChecking') : t('update.btnCheck')),
-                      (updateInfo?.hasUpdate && updateInfo?.driverHasUpdate) || (updateStatus?.running && updateStatus?.upgradeDriver)
+                      (updatePill.plugin && updatePill.driver) || (updateStatus?.running && updateStatus?.mode === 'all')
                         ? h('button', {
                             type: 'button',
                             className: 'cu-page-btn cu-primary',
                             disabled: Boolean(updateStatus?.running),
-                            onClick: () => void runUpdate(true),
+                            onClick: () => void runUpdate('all'),
                           }, updateStatus?.running && updateStatus?.upgradeDriver ? t('update.btnUpgrading') : t('update.btnUpdateAll'))
                         : null,
-                      (updateInfo?.hasUpdate || (!updateInfo?.driverHasUpdate && updateInfo?.error) || (updateStatus?.running && !updateStatus?.upgradeDriver))
+                      (updateInfo?.hasUpdate || (updateStatus?.running && !updateStatus?.upgradeDriver))
                         ? h('button', {
                             type: 'button',
                             className: 'cu-page-btn' + (updateInfo?.hasUpdate && !updateInfo?.driverHasUpdate ? ' cu-primary' : ''),
                             disabled: Boolean(updateStatus?.running),
-                            onClick: () => void runUpdate(false),
+                            onClick: () => void runUpdate('plugin'),
                           }, updateStatus?.running && !updateStatus?.upgradeDriver
                             ? t('update.btnUpdating')
                             : updateInfo?.hasUpdate
                               ? (updateInfo?.driverHasUpdate ? t('update.btnPluginOnly') : t('update.btnUpdateTo', { version: updateInfo.latestVersion }))
                               : t('update.btnManual'))
                         : null,
-                      (!updateInfo?.hasUpdate && updateInfo?.driverHasUpdate && !(updateStatus?.running && updateStatus?.upgradeDriver))
+                      (!updatePill.plugin && updatePill.driver)
                         ? h('button', {
                             type: 'button',
                             className: 'cu-page-btn cu-primary',
                             disabled: Boolean(updateStatus?.running),
-                            onClick: () => void runUpdate(true),
+                            onClick: () => void runUpdate('driver'),
                           }, t('update.btnUpgradeDriver', { version: updateInfo.latestDriverVersion }))
                         : null
                     ),

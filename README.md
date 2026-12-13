@@ -1,6 +1,6 @@
 <!-- Computer Use Plugin Documentation (English): Installation, Chrome remote debugging, usage guide, updates, and configuration reference -->
 <div align="center">
-  <img src="assets/logo.png" width="96" height="96" alt="Computer Use Logo" />
+  <img src="assets/cover.jpg" width="400" alt="AI // COMPUTER-USE for Antigravity" />
   <h1>Antigravity Computer Use</h1>
   <p><strong>Background Windows desktop &amp; logged-in Chrome automation plugin for Google Antigravity</strong></p>
   <p>Preserves your physical mouse and window focus, native <code>@cu:</code> tab &amp; window picker, unified control panel, high-DPI neon window glow, 60 FPS tab-aware guard, and background remote-debugging approval</p>
@@ -47,7 +47,7 @@
 
 ## Installation & Setup
 
-> **Requirements**: Windows 10 or 11, Google Antigravity, and Google Chrome (144+ recommended for Chrome tab integration; Windows desktop features work standalone). Missing Git, Python 3.10+ (installs 3.12 with `py -3` if missing), Node.js LTS (22.15+ recommended), or `cua-driver` are installed automatically.
+> **Requirements**: Windows 10 or 11, Google Antigravity, and Google Chrome (144+ recommended for Chrome tab integration; Windows desktop features work standalone). Missing Git, Python 3.10+ (installs 3.12 with `py -3` if missing), Node.js LTS (22.15+ required), or `cua-driver` are installed automatically.
 
 ### Option 1: Let Antigravity Install It (Recommended)
 
@@ -130,7 +130,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 # Run test suites & release build check
 py -3 -m pytest -v tests
 py -3 -m unittest discover -s tests -v
-node --test tests/test_sidecar.mjs
+node --test tests/*.mjs
 node scripts/build-release.mjs dist
 
 # Safe uninstall (restores unshared shortcut flags & cleans temporary files; add -KeepSettings to preserve settings.json)
@@ -152,13 +152,22 @@ Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `set
 | `CUA_AUTO_UPDATE_INTERVAL_HOURS` | `"6"` | Minimum hours between background update checks |
 | `CUA_AUTO_ALLOW_DEBUGGING` | `"true"` | Automatically clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog when connecting or when `chrome-devtools` waits for approval (`"0"` for manual) |
 
+### Update behavior and target selection
+
+- Use `-Mode plugin`, `-Mode driver` or `-Mode all` with `scripts/update.ps1`. The driver-only path skips Git updates. `-UpgradeDriver` retains its combined behavior. Plugin updates require the selected branch and a clean checkout.
+- Set `CUA_AUTO_UPDATE=false` to veto background updates or `CUA_EXCLUDE_FROM_CAPTURE=true` to force capture exclusion. Otherwise the panel controls these options. Explicit panel intervals take precedence over environment defaults. Zero skips launch cooldown while retaining the six-hour periodic check.
+- A missing or ambiguous tab requires a fresh selection. An uncertain composer uses clipboard fallback. Picker files expire after 24 hours of inactivity. Cleanup preserves unknown and manually changed legacy rules.
+- Computer Use runs independently. The shared debugging shortcut is preserved if Agy Powertools is installed.
+
+
 ---
 
 ## Project Structure
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.3.2)
+├── plugin.json                         # Plugin manifest & version (v2.4.0)
+├── assets/                             # Plugin icon and README cover
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # High-DPI glow border, 60 FPS tab guard, hot-reload settings & ID self-healing
@@ -181,6 +190,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.4.0** Adds `@tab:` and `@win:` filters, separates plugin and driver updates, and improves tab matching, panel recovery and compatibility with other plugins. Includes a new icon and README cover.
 - **v2.3.2**: Replaced legacy `assets/logo.svg` with a custom 2D pop-art comic-sticker `512×512` transparent PNG (`assets/logo.png`) across `plugin.json` and the bilingual READMEs.
 - **v2.3.1**: Added a bilingual **About & Links** card (GitHub repo, Releases, Report Issue) at the bottom of System & Updates and made the header version pill clickable to open Releases.
 - **v2.3.0**: Added full English / Traditional Chinese bilingual UI (`Auto` / `繁體中文` / `English`, defaulting to `Auto` with zero Chinese flash on non-Chinese systems and a header quick-toggle pill synced across left & right panels, `@cu:`, and diagnostics), promoted English `README.md` (`README_ZH-TW.md` for Traditional Chinese) with English `plugin.json` prompts & target files, and added upstream `cua-driver-rs-v*` version detection so upgrade buttons only appear when updates exist.

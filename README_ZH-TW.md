@@ -1,6 +1,6 @@
 <!-- Computer Use 外掛 GitHub 專案主說明書（繁體中文）：提供完整功能介紹、安裝部署、Chrome 授權、使用教學、更新維護與設定參考 -->
 <div align="center">
-  <img src="assets/logo.png" width="96" height="96" alt="Computer Use Logo" />
+  <img src="assets/cover.jpg" width="400" alt="AI // COMPUTER-USE for Antigravity（電腦操控外掛）" />
   <h1>Antigravity Computer Use</h1>
   <p><strong>Google Antigravity 背景桌面與已登入 Chrome 操控增強外掛</strong></p>
   <p>不搶實體滑鼠與前景焦點、原生 <code>@cu:</code> 分頁與視窗選擇器、統一控制台面板、高 DPI 雙向霓虹光暈、60 FPS 跨分頁防漏守衛與背景自動授權</p>
@@ -47,7 +47,7 @@
 
 ## 安裝與啟用
 
-> **系統需求**：Windows 10 / 11、Google Antigravity、Google Chrome（建議 144+，僅用桌面功能可不開 Chrome）。缺少 Git、Python 3.10+（自動安裝 3.12 含 `py`）、Node.js LTS（建議 22.15+）或 `cua-driver` 時，安裝腳本會自動補齊。
+> **系統需求**：Windows 10 / 11、Google Antigravity、Google Chrome（建議 144+，僅用桌面功能可不開 Chrome）。缺少 Git、Python 3.10+（自動安裝 3.12 含 `py`）、Node.js LTS（至少 22.15）或 `cua-driver` 時，安裝腳本會自動補齊。
 
 ### 方式一：讓 Antigravity 代理全自動安裝（推薦）
 
@@ -130,7 +130,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 # 自動化測試（Python + Node.js Sidecar + 發行包驗證）
 py -3 -m pytest -v tests
 py -3 -m unittest discover -s tests -v
-node --test tests/test_sidecar.mjs
+node --test tests/*.mjs
 node scripts/build-release.mjs dist
 
 # 安全卸載（還原未被其他外掛共用的捷徑參數並清理暫存；加上 -KeepSettings 可保留個人設定）
@@ -152,13 +152,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 | `CUA_AUTO_UPDATE_INTERVAL_HOURS` | `"6"` | 背景檢查更新的最小間隔小時數 |
 | `CUA_AUTO_ALLOW_DEBUGGING` | `"true"` | 連線 Chrome 或 `chrome-devtools` 等待授權時，於背景點擊「允許遠端偵錯嗎？」的「允許」（設為 `"0"` 改回手動） |
 
+### 更新行為與目標選取
+
+- `scripts/update.ps1` 支援 `-Mode plugin`、`-Mode driver`、`-Mode all`。只升級驅動時不拉取外掛。舊參數 `-UpgradeDriver` 仍會一併更新兩者。更新外掛需位於指定分支，且工作區沒有未提交變更。
+- `CUA_AUTO_UPDATE=false` 強制停用背景更新，`CUA_EXCLUDE_FROM_CAPTURE=true` 強制隱藏擷取畫面中的覆蓋層。其他情況依面板設定。面板明確設定的間隔優先於環境預設值。設為零會取消啟動冷卻，常駐時仍每六小時檢查。
+- 目標不明確時請重新選取。無法確認對話框時改複製參照。選單引用檔閒置 24 小時後可清理。舊版規則若無產生紀錄或曾被手動修改，將保留原檔。
+- 可單獨運作。若已安裝 Agy Powertools，解除安裝會保留共用的除錯捷徑參數。
+
+
 ---
 
 ## 專案結構
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.3.2)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.4.0)
+├── assets/                             # 外掛圖示與 README 封面
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
 │   ├── cua_window_glow_proxy.py        # 高 DPI 圓角霓虹外框、60 FPS 防漏守衛、設定熱載入與 ID 自癒代理
@@ -193,6 +202,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.4.0** 新增 `@tab:`、`@win:` 篩選入口，可分開更新外掛與驅動，並改善分頁辨識、面板重試及與其他外掛的相容性。同步換上新版外掛圖示和 README 封面。
 - **v2.3.2**：以全新設計的 2D 美漫貼紙風格 `512×512` 透明 PNG（`assets/logo.png`）取代舊版 `assets/logo.svg`，並同步更新 `plugin.json` 與中英雙語說明書頁首視覺。
 - **v2.3.1**：於雙側面板「系統與更新」底部新增中英雙語「關於與支援」卡片（GitHub 專案／版本紀錄／回報問題），並讓頂部版本膠囊可直接點擊開啟 Releases 頁面。
 - **v2.3.0**：新增完整中英雙語介面（`自動 / 繁體中文 / English`，預設 `auto` 自動偵測使非中文環境一打開即為英文，Header 附 `EN / 繁中` 一鍵切換膠囊且雙側面板、`@cu:` 選單與健檢／更新進度即時同步）、英文版升格為主說明書 [README.md](./README.md)（繁中為 [README_ZH-TW.md](./README_ZH-TW.md)）、`plugin.json` 與目標檔英文預設化，並新增 `cua-driver` 上游版本比對以隱藏無新版時的多餘升級按鈕。
