@@ -35,7 +35,7 @@ If `py -3` still fails, install the launcher with `winget install --id Python.Py
 ## Step 2 — Activate and verify in Antigravity
 
 1. Ask the user to fully quit Antigravity and launch it from the patched shortcut (never force-quit the client hosting the active session). They can check `[computer-use](customization://computer-use)` on the Plugins page if needed.
-2. Open **Computer Use** from the left sidebar or add it with **+ → Computer Use** on the right. Use **Environment Check** (環境健檢) to verify the Antigravity connection. If needed, click **Repair Debugging Shortcuts** and relaunch from the patched shortcut.
+2. Open **Computer Use** from the left sidebar or add it with **+ → Computer Use** on the right. Use **System & Updates** (right pane: **System**) to verify the Antigravity connection. If needed, click **Repair Shortcuts** and relaunch from the patched shortcut.
 3. When the `cua-driver` MCP is available, run `health_report` and `list_windows` with `session: "agy-cursor"` to verify Windows support.
 
 ## Step 3 — Connect to Chrome when needed
@@ -46,10 +46,11 @@ If `py -3` still fails, install the launcher with `winget install --id Python.Py
 
 ## Future updates & uninstall
 
-Use **Computer Use → Environment Check → Update Plugin**, or run in PowerShell:
+Use **Computer Use → System & Updates → Check Updates**, or run in PowerShell:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
+# Update plugin only (or pass -Mode driver for cua-driver only, -Mode all for both)
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode plugin
 ```
 
-Pass `-UpgradeDriver` to upgrade `cua-driver` at the same time. After updating, fully quit Antigravity and launch from the patched shortcut to load the new Sidecar and MCP processes. Run `scripts/uninstall.ps1` (optionally with `-KeepSettings`) to cleanly restore unshared shortcuts and remove temporary data.
+Legacy `-UpgradeDriver` is also supported (equivalent to `-Mode all`). After updating, fully quit Antigravity and launch from the patched shortcut to load the new Sidecar and MCP processes. Run `scripts/uninstall.ps1` (optionally with `-KeepSettings`) to cleanly restore unshared shortcuts and remove temporary data.

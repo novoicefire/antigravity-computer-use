@@ -71,12 +71,12 @@ The installer clones the repository to `%USERPROFILE%\.gemini\config\plugins\com
 
 1. **Fully quit Antigravity**, then reopen it using the patched shortcut so the local debugging port enables the native `@` picker and left-sidebar entry.
 2. Verify **Computer Use** is enabled under Antigravity **Plugins**.
-3. Open **Computer Use** from the left sidebar (or **+ → Computer Use** on the right pane) and check **Environment Check** (環境健檢). If the native integration is not connected yet, click **Repair Debugging Shortcuts** and relaunch via the patched shortcut.
+3. Open **Computer Use** from the left sidebar (or **+ → Computer Use** on the right pane) and check **System & Updates** (right pane: **System**). If the native integration is not connected yet, click **Repair Shortcuts** and relaunch via the patched shortcut.
 
 ### Connecting to Your Open Chrome (Chrome 144+)
 
 1. Open `chrome://inspect/#remote-debugging` in your everyday Chrome, check **Enable remote debugging**, and keep Chrome running.
-2. Open **Computer Use → Live Targets** and click **Connect Chrome** (連線 Chrome).
+2. Open **Computer Use → Live Targets** and click **Connect Chrome**.
 3. The plugin clicks **Allow** / **允許** on Chrome's *"Allow remote debugging?"* dialog in the background. If the prompt remains visible, click **Allow** once manually and confirm your tabs appear.
 
 ---
@@ -92,9 +92,9 @@ After installation, send `/computer-use-guide` in Antigravity chat anytime for a
   - *"Read the text from this Notepad window in the background."*
 
 ### 2. Using the Computer Use Control Panel
-- **Settings**: Hot-reload glow toggle, color presets or custom hex picker, hold duration, `WDA_EXCLUDEFROMCAPTURE` screenshot exclusion, live glow preview, `@` menu & desktop window toggles, sidebar entry toggle, and auto-update interval (changes apply immediately without restarting MCP).
-- **Environment Check**: Visual status for OS, Antigravity CDP, Chrome remote debugging, `cua-driver`, Python/Node/Git, plus buttons to repair shortcuts, update the plugin, or upgrade `cua-driver`.
-- **Live Targets**: Search and attach live Chrome tabs or Windows windows directly into the active composer (copies a reference to clipboard if no composer is open).
+- **Appearance & Behavior** (right pane: **Style**): Hot-reload interface language (`Auto` / `繁體中文` / `English`, plus a 1-click header toggle), glow toggle, cursor & border colors (`auto` / presets / custom hex), hold duration, `WDA_EXCLUDEFROMCAPTURE` screenshot exclusion, live glow preview, `@` menu & desktop window toggles, sidebar entry toggle, and auto-update interval (changes apply immediately without restarting MCP).
+- **Live Targets** (right pane: **Targets**): Search, filter (`All` / `Chrome` / `Windows`), flash-locate desktop windows, and attach live Chrome tabs or Windows windows directly into the active composer (copies a reference to clipboard if no focused composer is open).
+- **System & Updates** (right pane: **System**): Visual health status for OS, Antigravity CDP, Chrome remote debugging, `cua-driver`, Python/Node/Git, plus **Repair Shortcuts**, **Check Updates**, state-driven plugin/driver update buttons with live progress logs, and quick GitHub/Releases/Issues links.
 
 ### 3. Background Screenshots & Chrome Remote Desktop Tips
 - `get_browser_state(include_screenshot=true)` captures directly from Chrome's CDP pipeline, working even when Chrome is covered by Antigravity or viewing another tab.
@@ -106,17 +106,20 @@ After installation, send `/computer-use-guide` in Antigravity chat anytime for a
 
 ### Silent Background Auto-Update (Enabled by Default)
 - Schedules a background `git pull --ff-only` check from `origin/main` (every 6 hours by default) only when the repository is on a clean `main` branch. Local edits or offline states are safely skipped.
-- Configurable in **Computer Use → Settings** (`0` disables the minimum interval throttle).
+- Configurable in **Computer Use → Appearance & Behavior → Advanced Settings** (`0` skips the launch cooldown while retaining the 6-hour periodic check).
 
 ### Manual Update & `cua-driver` Upgrade
-Use **Computer Use → Environment Check → Update Plugin**, or run in PowerShell:
+Use **Computer Use → System & Updates → Check Updates** (update/upgrade buttons appear automatically when a newer plugin or `cua-driver` release is detected), or run in PowerShell:
 
 ```powershell
-# Update plugin
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
+# Update plugin only
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode plugin
 
-# Update plugin and upgrade cua-driver binary
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -UpgradeDriver
+# Upgrade cua-driver binary only (skips Git pull)
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode driver
+
+# Update plugin and upgrade cua-driver together (or pass legacy -UpgradeDriver)
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode all
 ```
 
 > Fully quit Antigravity and reopen from the patched shortcut after updating to load new Sidecar/MCP binaries.
@@ -141,7 +144,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ## Configuration (`mcp_config.json`)
 
-Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `settings.json`). The `mcp_config.json` environment variables below act as startup defaults and overrides:
+Prefer adjusting options in **Computer Use → Appearance & Behavior** (hot-reloaded via `settings.json`). The `mcp_config.json` environment variables below act as startup defaults and overrides:
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
@@ -154,11 +157,10 @@ Prefer adjusting options in **Computer Use → Settings** (hot-reloaded via `set
 
 ### Update behavior and target selection
 
-- Use `-Mode plugin`, `-Mode driver` or `-Mode all` with `scripts/update.ps1`. The driver-only path skips Git updates. `-UpgradeDriver` retains its combined behavior. Plugin updates require the selected branch and a clean checkout.
-- Set `CUA_AUTO_UPDATE=false` to veto background updates or `CUA_EXCLUDE_FROM_CAPTURE=true` to force capture exclusion. Otherwise the panel controls these options. Explicit panel intervals take precedence over environment defaults. Zero skips launch cooldown while retaining the six-hour periodic check.
+- `scripts/update.ps1` supports `-Mode plugin`, `-Mode driver`, and `-Mode all` (`-UpgradeDriver` retains combined behavior). Driver-only mode skips Git updates; plugin updates require a clean checkout on the target branch.
+- Set `CUA_AUTO_UPDATE=false` to veto background updates or `CUA_EXCLUDE_FROM_CAPTURE=true` to force capture exclusion; otherwise panel settings control these options, and explicit panel intervals override environment defaults.
 - A missing or ambiguous tab requires a fresh selection. An uncertain composer uses clipboard fallback. Picker files expire after 24 hours of inactivity. Cleanup preserves unknown and manually changed legacy rules.
 - Computer Use runs independently. The shared debugging shortcut is preserved if Agy Powertools is installed.
-
 
 ---
 
@@ -190,7 +192,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
-- **v2.4.0** Adds `@tab:` and `@win:` filters, separates plugin and driver updates, and improves tab matching, panel recovery and compatibility with other plugins. Includes a new icon and README cover.
+- **v2.4.0**: Adds `@tab:` and `@win:` filters, separates plugin and driver updates (`-Mode plugin | driver | all`), and improves tab matching, panel recovery, and coexistence with other plugins. Includes a new icon and 16:9 README hero banner.
 - **v2.3.2**: Replaced legacy `assets/logo.svg` with a custom 2D pop-art comic-sticker `512×512` transparent PNG (`assets/logo.png`) across `plugin.json` and the bilingual READMEs.
 - **v2.3.1**: Added a bilingual **About & Links** card (GitHub repo, Releases, Report Issue) at the bottom of System & Updates and made the header version pill clickable to open Releases.
 - **v2.3.0**: Added full English / Traditional Chinese bilingual UI (`Auto` / `繁體中文` / `English`, defaulting to `Auto` with zero Chinese flash on non-Chinese systems and a header quick-toggle pill synced across left & right panels, `@cu:`, and diagnostics), promoted English `README.md` (`README_ZH-TW.md` for Traditional Chinese) with English `plugin.json` prompts & target files, and added upstream `cua-driver-rs-v*` version detection so upgrade buttons only appear when updates exist.
@@ -229,7 +231,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
      cua-driver autostart kick
      ```
 3. **Left-sidebar `Computer Use` or native `@` category does not appear**
-   - Check Antigravity's debug port status under **Computer Use → Environment Check**, click **Repair Debugging Shortcuts**, fully quit Antigravity, and relaunch via the patched shortcut.
+   - Check Antigravity's debug port status under **Computer Use → System & Updates**, click **Repair Shortcuts**, fully quit Antigravity, and relaunch via the patched shortcut.
 4. **Reporting Bugs or Contributing**
    - Open a [GitHub Issue](https://github.com/novoicefire/antigravity-computer-use/issues) using the templates (attach `scripts/doctor.ps1` output when possible), or submit a Pull Request!
 

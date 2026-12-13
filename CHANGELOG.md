@@ -7,7 +7,7 @@ All notable changes to **antigravity-computer-use** will be documented in this f
 
 ### 介面與標誌
 
-新版 512 × 512 透明圖示以螢幕和橘色游標呈現電腦操控功能。中英文 README 使用獨立的「AI // COMPUTER-USE for Antigravity」封面，最大顯示寬度為 400 px。
+新版 512 × 512 透明圖示以螢幕和橘色游標呈現電腦操控功能。中英文 README 使用獨立的「AI // COMPUTER-USE for Antigravity」16:9 寬版橫幅封面（顯示寬度 760 px）。
 
 ### 16 項修正與改進
 
@@ -30,7 +30,7 @@ All notable changes to **antigravity-computer-use** will be documented in this f
 
 ### Branding
 
-The new 512 × 512 transparent plugin icon pairs a monitor with an orange pointer. Both READMEs use a separate “AI // COMPUTER-USE for Antigravity” cover at up to 400 px wide.
+The new 512 × 512 transparent plugin icon pairs a monitor with an orange pointer. Both READMEs use a dedicated 16:9 “AI // COMPUTER-USE for Antigravity” hero banner (displayed at 760 px wide).
 
 ### 16 fixes and improvements
 

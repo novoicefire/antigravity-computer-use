@@ -71,7 +71,7 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 
 1. **完整結束 Antigravity**，再用安裝程式修補過的 Antigravity 捷徑重新開啟（以載入原生 `@` 選單與左側欄入口所需的本機除錯介面）。
 2. 在 Antigravity 的「外掛」頁面確認 **Computer Use** 已啟用。
-3. 點擊左側導覽欄的 **Computer Use**（或右側面板的 **+ → Computer Use**），進入「**環境健檢**」確認連線狀態。若原生整合尚未連線，可點選「**修補除錯埠捷徑**」並用該捷徑重開 Antigravity。
+3. 點擊左側導覽欄的 **Computer Use**（或右側面板的 **+ → Computer Use**），進入「**系統與更新**」（右側面板為「**系統**」）確認連線狀態。若原生整合尚未連線，可點選「**修補除錯埠捷徑**」並用該捷徑重開 Antigravity。
 
 ### 連線至已開啟的 Chrome（Chrome 144+）
 
@@ -92,9 +92,9 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
   - 「在背景幫我讀取這個記事本視窗的內容」
 
 ### 2. 使用「Computer Use」設定與控制台面板
-- **設定**：即時熱調整螢光邊框開關與色碼（`auto`／預設色票／自訂色盤）、停留秒數、截圖排除（`WDA_EXCLUDEFROMCAPTURE`）、光暈閃爍預覽、`@` 選單與桌面視窗顯示開關、左側欄入口與自動更新間隔（修改立即生效，免重啟 MCP）。
-- **環境健檢**：視覺化檢視 OS、Antigravity CDP、Chrome 遠端偵錯、`cua-driver`、Python / Node / Git 狀態，提供一鍵「修補除錯埠捷徑」、「立即更新外掛」與「更新並升級 cua-driver」。
-- **即時目標**：搜尋並點選附加分頁或視窗至目前對話（無可用輸入框時自動複製目標參照至剪貼簿）。
+- **外觀與行為**（右側面板為「**外觀**」）：即時熱調整介面語言（`自動 / 繁體中文 / English`，頂部亦附 `EN / 繁中` 一鍵切換）、螢光邊框開關、游標與邊框色碼（`auto`／預設色票／自訂色盤）、停留秒數、截圖排除（`WDA_EXCLUDEFROMCAPTURE`）、光暈閃爍預覽、`@` 選單與桌面視窗顯示開關、左側欄入口與自動更新間隔（修改立即生效，免重啟 MCP）。
+- **即時目標**：搜尋與篩選（`全部 / Chrome / 視窗`）、桌面視窗「閃一下」定位，並點選附加分頁或視窗至目前對話（無聚焦輸入框時自動複製目標參照至剪貼簿）。
+- **系統與更新**（右側面板為「**系統**」）：視覺化檢視 OS、Antigravity CDP、Chrome 遠端偵錯、`cua-driver`、Python / Node / Git 狀態，提供一鍵「修補除錯埠捷徑」、「檢查更新」（偵測到新版時自動顯示對應的更新／升級按鈕與即時進度紀錄）以及 GitHub／版本紀錄／問題回報快速入口。
 
 ### 3. 背景分頁截圖與 Chrome 遠端桌面最佳實務
 - 使用 `get_browser_state(include_screenshot=true)` 時直接透過 CDP 擷取渲染畫面，即使 Chrome 被 Antigravity 蓋在後方或正在看其他分頁也能正常截圖。
@@ -106,17 +106,20 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 
 ### 背景無感自動更新（預設啟用）
 - 啟動後將於背景安排檢查，預設每 6 小時從 `origin/main` 執行一次安全的 `git pull --ff-only`（僅在乾淨的 `main` 分支時執行；有本機修改或離線時自動靜默略過）。
-- 可在控制台「**設定**」關閉自動更新或調整間隔（設為 `0` 取消最小時間間隔限制）。
+- 可在控制台「**外觀與行為 → 進階設定與自動化維護**」關閉自動更新或調整間隔（設為 `0` 可取消啟動冷卻限制，常駐時仍維持 6 小時週期檢查）。
 
 ### 立即手動更新或升級 `cua-driver`
-可在控制台「**環境健檢 → 立即更新外掛**」執行，或於 PowerShell 執行：
+可在控制台「**系統與更新 → 檢查更新**」檢視並觸發可用更新，或於 PowerShell 執行：
 
 ```powershell
 # 僅更新外掛
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode plugin
 
-# 更新外掛並一併升級底層 cua-driver
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -UpgradeDriver
+# 僅升級底層 cua-driver（不執行 Git 拉取）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode driver
+
+# 更新外掛並一併升級 cua-driver（亦相容舊參數 -UpgradeDriver）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode all
 ```
 
 > 更新完成後，請完整結束 Antigravity 並從已修補的捷徑重新開啟，以載入新版 Sidecar 與 MCP 程序。
@@ -141,7 +144,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ## 客製化設定 (`mcp_config.json`)
 
-推薦直接從 Computer Use 的「**設定**」分頁調整（即時寫入 `settings.json` 熱載入）。下列環境變數可於 `mcp_config.json` 作為 MCP 啟動預設與覆寫開關：
+推薦直接從 Computer Use 的「**外觀與行為**」分頁調整（即時寫入 `settings.json` 熱載入）。下列環境變數可於 `mcp_config.json` 作為 MCP 啟動預設與覆寫開關：
 
 | 環境變數 | 預設值 | 說明 |
 | :--- | :--- | :--- |
@@ -154,11 +157,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ### 更新行為與目標選取
 
-- `scripts/update.ps1` 支援 `-Mode plugin`、`-Mode driver`、`-Mode all`。只升級驅動時不拉取外掛。舊參數 `-UpgradeDriver` 仍會一併更新兩者。更新外掛需位於指定分支，且工作區沒有未提交變更。
-- `CUA_AUTO_UPDATE=false` 強制停用背景更新，`CUA_EXCLUDE_FROM_CAPTURE=true` 強制隱藏擷取畫面中的覆蓋層。其他情況依面板設定。面板明確設定的間隔優先於環境預設值。設為零會取消啟動冷卻，常駐時仍每六小時檢查。
+- `scripts/update.ps1` 支援 `-Mode plugin`、`-Mode driver`、`-Mode all`（舊參數 `-UpgradeDriver` 仍會一併更新兩者）。只升級驅動時不拉取外掛；更新外掛需位於指定分支，且工作區沒有未提交變更。
+- `CUA_AUTO_UPDATE=false` 強制停用背景更新，`CUA_EXCLUDE_FROM_CAPTURE=true` 強制隱藏擷取畫面中的覆蓋層；其他情況依面板設定，且面板明確設定的間隔優先於環境預設值。
 - 目標不明確時請重新選取。無法確認對話框時改複製參照。選單引用檔閒置 24 小時後可清理。舊版規則若無產生紀錄或曾被手動修改，將保留原檔。
 - 可單獨運作。若已安裝 Agy Powertools，解除安裝會保留共用的除錯捷徑參數。
-
 
 ---
 
@@ -202,7 +204,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
-- **v2.4.0** 新增 `@tab:`、`@win:` 篩選入口，可分開更新外掛與驅動，並改善分頁辨識、面板重試及與其他外掛的相容性。同步換上新版外掛圖示和 README 封面。
+- **v2.4.0**：新增 `@tab:`、`@win:` 篩選入口，可分開更新外掛與驅動（`-Mode plugin | driver | all`），並改善分頁辨識、面板重試及與其他外掛的相容性。同步換上新版外掛圖示和 16:9 README 寬版封面。
 - **v2.3.2**：以全新設計的 2D 美漫貼紙風格 `512×512` 透明 PNG（`assets/logo.png`）取代舊版 `assets/logo.svg`，並同步更新 `plugin.json` 與中英雙語說明書頁首視覺。
 - **v2.3.1**：於雙側面板「系統與更新」底部新增中英雙語「關於與支援」卡片（GitHub 專案／版本紀錄／回報問題），並讓頂部版本膠囊可直接點擊開啟 Releases 頁面。
 - **v2.3.0**：新增完整中英雙語介面（`自動 / 繁體中文 / English`，預設 `auto` 自動偵測使非中文環境一打開即為英文，Header 附 `EN / 繁中` 一鍵切換膠囊且雙側面板、`@cu:` 選單與健檢／更新進度即時同步）、英文版升格為主說明書 [README.md](./README.md)（繁中為 [README_ZH-TW.md](./README_ZH-TW.md)）、`plugin.json` 與目標檔英文預設化，並新增 `cua-driver` 上游版本比對以隱藏無新版時的多餘升級按鈕。
@@ -241,7 +243,7 @@ antigravity-computer-use/
      cua-driver autostart kick
      ```
 3. **左側「Computer Use」或原生 `@` 選單沒有出現**
-   - 至右側面板「Computer Use → 環境健檢」檢查 Antigravity 除錯埠狀態；點擊「修補除錯埠捷徑」後完整結束 Antigravity，再用已修補的捷徑重開，並確認「設定」內的對應開關已開啟。
+   - 至右側面板「Computer Use → 系統」（或左側「系統與更新」）檢查 Antigravity 除錯埠狀態；點擊「修補除錯埠捷徑」後完整結束 Antigravity，再用已修補的捷徑重開，並確認「外觀與行為」內的對應開關已開啟。
 4. **`scripts/doctor.ps1` 提示找不到 `py -3`**
    - 執行 `winget install --id Python.Python.3.12 -e` 安裝官方 Python 與 Launcher，重開終端機確認 `py -3 --version` 可正常執行。
 5. **如何回報問題或參與貢獻？**

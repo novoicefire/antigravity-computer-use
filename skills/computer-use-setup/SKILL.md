@@ -22,7 +22,7 @@ The plugin's Windows and Chrome tools support background operation. Its Sidecar 
    - Connects directly to the user's active Chrome profile via Chrome DevTools Protocol (CDP), retaining all cookies, logins, and extensions, while `bin/cua_devtools_glow_proxy.py` provides the same Tab-Aware rounded neon border and virtual cursor feedback.
 
 3. **Computer Use Sidecar**
-   - Open Computer Use from the left sidebar or from **+ → Computer Use** on the right. Its Settings, Environment Check, and Live Targets views cover both tool connections.
+   - Open Computer Use from the left sidebar or from **+ → Computer Use** on the right. Its **Appearance & Behavior** (right pane: **Style**), **Live Targets**, and **System & Updates** (right pane: **System**) views cover settings, bilingual UI (`Auto` / `繁體中文` / `English`), target picking, diagnostics, and updates.
    - The Antigravity shortcut's local debugging connection enables native `@` integration. Chrome's remote debugging setting and its approval prompt govern access to Chrome tabs.
 
 ## 2. Diagnostic Checklist
@@ -54,7 +54,7 @@ To test the rounded window glow border standalone on any `window_id` (`HWND`) fr
 py -3 "$env:USERPROFILE\.gemini\config\plugins\computer-use\bin\cua_window_glow_proxy.py" --test-hwnd <window_id> agy-cursor
 ```
 
-Use **Computer Use → Settings** to customize and preview the glow. MCP processes can also use these fallback values in `mcp_config.json` when a setting has no saved value.
+Use **Computer Use → Appearance & Behavior** (right pane: **Style**) to customize and preview the glow. MCP processes can also use these fallback values in `mcp_config.json` when a setting has no saved value.
 - `"CUA_GLOW_COLOR"`: `"auto"` (default, automatically matches `cua-driver`'s virtual cursor color for the active session) or any 6-digit hex color such as `"#A855F7"`.
 - `"CUA_GLOW_HOLD_SEC"`: `"3.5"` (seconds to keep the glow border visible on desktop apps; browser tabs hold for at least `9.0`s with foreground-reveal timing).
 - `"CUA_EXCLUDE_FROM_CAPTURE"`: `"false"` (default, allows screenshots and recordings to capture the glow border and proxy cursor; set to `"true"` to enable `WDA_EXCLUDEFROMCAPTURE`).
@@ -71,11 +71,12 @@ Use **Computer Use → Settings** to customize and preview the glow. MCP process
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\doctor.ps1"
    ```
-2. **Update plugin from GitHub** (`https://github.com/novoicefire/antigravity-computer-use`):
-   - **Computer Use → Settings** controls background updates and the minimum time between checks. Updates default to enabled with a six-hour minimum interval. They fast-forward a clean `main` checkout.
-   - For a manual update, use **Computer Use → Environment Check → Update Plugin**, or run the PowerShell updater.
+2. **Update plugin or `cua-driver` from GitHub** (`https://github.com/novoicefire/antigravity-computer-use`):
+   - **Computer Use → Appearance & Behavior → Advanced Settings** controls background updates and the minimum time between checks (defaults to enabled with a 6-hour minimum interval on a clean `main` checkout; `0` skips launch cooldown while keeping the 6-hour periodic check).
+   - For manual updates, use **Computer Use → System & Updates → Check Updates**, or run the PowerShell updater:
      ```powershell
-     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
+     # Update plugin only (-Mode driver upgrades cua-driver only; -Mode all updates both)
+     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode plugin
      ```
-   - Add `-UpgradeDriver` to also upgrade `cua-driver.exe` to the latest upstream release.
+   - Legacy `-UpgradeDriver` is also supported (equivalent to `-Mode all`).
    - After an update, have the user fully quit Antigravity and launch it from the patched shortcut to load the updated Sidecar and MCP processes.

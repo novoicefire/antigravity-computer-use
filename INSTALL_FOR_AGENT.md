@@ -45,7 +45,7 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 ## 步驟 2 — 於 Antigravity 啟用與驗證
 
 1. 請使用者**完整結束 Antigravity**，並從已修補的捷徑重新開啟（不要強制關閉正在承載本次對話的用戶端）。必要時可引導至 `[computer-use](customization://computer-use)` 確認外掛已啟用。
-2. 開啟左側欄的 **Computer Use**（或右側面板的 **+ → Computer Use**），進入 **「環境健檢」** 確認 Antigravity 連線狀態；若原生整合尚未就緒，可點擊 **「修補除錯埠捷徑」** 後再用該捷徑重開。
+2. 開啟左側欄的 **Computer Use**（或右側面板的 **+ → Computer Use**），進入 **「系統與更新」**（右側面板為 **「系統」**）確認 Antigravity 連線狀態；若原生整合尚未就緒，可點擊 **「修補除錯埠捷徑」** 後再用該捷徑重開。
 3. 當 `cua-driver` MCP 可用時，可使用 `session: "agy-cursor"` 呼叫 `health_report` 與 `list_windows` 驗證 Windows 桌面控制正常。
 
 ---
@@ -60,9 +60,10 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 
 ## 後續更新與卸載
 
-- **更新外掛**：可由 **Computer Use → 環境健檢 → 立即更新外掛** 執行，或執行：
+- **更新外掛或驅動**：可由 **Computer Use → 系統與更新 → 檢查更新** 執行，或於 PowerShell 執行：
   ```powershell
-  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1"
+  # 僅更新外掛（或改用 -Mode driver 單獨升級 cua-driver、-Mode all 兩者並進）
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\computer-use\scripts\update.ps1" -Mode plugin
   ```
-  加上 `-UpgradeDriver` 可一併升級 `cua-driver`。更新後請完整結束 Antigravity 並從已修補的捷徑重開，以載入新版 Sidecar 與 MCP。
+  亦相容舊參數 `-UpgradeDriver`（等同 `-Mode all`）。更新後請完整結束 Antigravity 並從已修補的捷徑重開，以載入新版 Sidecar 與 MCP。
 - **安全卸載**：執行 `scripts/uninstall.ps1`（加上 `-KeepSettings` 可保留個人設定 `settings.json`）。
