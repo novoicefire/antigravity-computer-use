@@ -1,6 +1,6 @@
 <!-- Computer Use Plugin Documentation (English): Installation, Chrome remote debugging, usage guide, updates, and configuration reference -->
 <div align="center">
-  <img src="assets/cover.jpg" width="400" alt="AI // COMPUTER-USE for Antigravity" />
+  <img src="assets/cover.jpg" width="760" alt="AI // COMPUTER-USE for Antigravity" />
   <h1>Antigravity Computer Use</h1>
   <p><strong>Background Windows desktop &amp; logged-in Chrome automation plugin for Google Antigravity</strong></p>
   <p>Preserves your physical mouse and window focus, native <code>@cu:</code> tab &amp; window picker, unified control panel, high-DPI neon window glow, 60 FPS tab-aware guard, and background remote-debugging approval</p>

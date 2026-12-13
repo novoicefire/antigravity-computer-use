@@ -1,6 +1,6 @@
 <!-- Computer Use 外掛 GitHub 專案主說明書（繁體中文）：提供完整功能介紹、安裝部署、Chrome 授權、使用教學、更新維護與設定參考 -->
 <div align="center">
-  <img src="assets/cover.jpg" width="400" alt="AI // COMPUTER-USE for Antigravity（電腦操控外掛）" />
+  <img src="assets/cover.jpg" width="760" alt="AI // COMPUTER-USE for Antigravity（電腦操控外掛）" />
   <h1>Antigravity Computer Use</h1>
   <p><strong>Google Antigravity 背景桌面與已登入 Chrome 操控增強外掛</strong></p>
   <p>不搶實體滑鼠與前景焦點、原生 <code>@cu:</code> 分頁與視窗選擇器、統一控制台面板、高 DPI 雙向霓虹光暈、60 FPS 跨分頁防漏守衛與背景自動授權</p>
