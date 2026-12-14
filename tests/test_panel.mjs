@@ -82,6 +82,9 @@ function fixture() {
     await wait(8500);
     report.focus=document.activeElement.dataset.focusKey;
     report.refreshes=refreshes;
+    // Focus across refreshes is covered. Keep the hovered row mounted while
+    // Chrome decodes the image on a different clock from the virtual timers.
+    settings.liveTargetsAutoRefresh=false;
     const pick=k=>document.querySelector('[data-focus-key="'+k+'"]');
     const search=text=>{el('target-search').value=text;el('target-search').dispatchEvent(new Event('input'));};
     pick('favorite-a').click();
@@ -109,13 +112,27 @@ function fixture() {
     await wait(50);
     function hover(){pick('tab-a').dispatchEvent(new MouseEvent('mouseenter'));}
     function leave(){pick('tab-a').dispatchEvent(new MouseEvent('mouseleave'));}
+    async function previewOnce(){
+      hover();
+      const popup='body > [role="status"] img';
+      for(let i=0;i<500;i++){
+        if(document.querySelector(popup)?.naturalWidth){
+          leave();
+          if(document.querySelector(popup)) errors.push('preview did not close');
+          return;
+        }
+        await wait(10);
+      }
+      errors.push('preview did not render on request '+previews);
+      leave();
+    }
     hover();leave();await wait(450);
     report.cancelled=previews;
-    hover();await wait(700);leave();
-    hover();await wait(700);leave();
+    await previewOnce();
+    await previewOnce();
     report.previews=previews;
     await wait(10500);
-    hover();await wait(650);leave();
+    await previewOnce();
     report.expired=previews;
     const result=document.createElement('pre');
     result.id='result';
@@ -140,7 +157,7 @@ test('real panel CSS, delayed version response, cross-panel polling and keyboard
     fs.writeFileSync(file,html);
     const output=execFileSync(chrome,['--headless=new','--no-first-run','--no-default-browser-check',
       '--disable-extensions','--disable-background-networking','--user-data-dir='+join(dir,'profile'),
-      '--window-size=320,720','--virtual-time-budget=31000','--dump-dom',pathToFileURL(file).href],
+      '--window-size=320,720','--virtual-time-budget=40000','--dump-dom',pathToFileURL(file).href],
       {encoding:'utf8',windowsHide:true,timeout:24000,stdio:['ignore','pipe','pipe']});
     const report=JSON.parse(output.match(/<pre id="result">(.+?)<\/pre>/)?.[1]||'{}');
     assert.deepEqual(report.errors,[]);
