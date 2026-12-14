@@ -325,6 +325,11 @@
   let registeredDyn = null;
   let dynKeepAliveListener = null;
 
+  function mentionPrefix(row) {
+    const alias = settings.targetAliases?.[row.preferenceKey];
+    return (settings.favoriteTargets?.includes(row.preferenceKey) ? '★ ' : '') + (alias ? alias + ' · ' : '');
+  }
+
   function buildDynamicMentionItems(rawTerm) {
     return (async () => {
       if (disposed || !settings.mentionMenuEnabled) return [];
@@ -333,6 +338,7 @@
         const { prefix, term } = stripCategoryPrefix(rawTerm.includes(':') ? rawTerm : `cu:${rawTerm}`);
         const lower = term.toLowerCase();
         const data = await hostCall('targets.listMaterialized', {
+          term, prefix,
           includeDesktopWindows: Boolean(settings.mentionShowDesktopWindows),
         });
         const items = [];
@@ -355,11 +361,9 @@
         const viewingPrefix = tUi(loc, 'targets.viewingPrefix');
         for (const tab of data?.tabs || []) {
           if (!tab?.uri || !chromeMentionKindVisible('chrome-tab', prefix)) continue;
-          const hay = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current active 瀏覽中' : ''}`.toLowerCase();
-          if (lower && !hay.includes(lower)) continue;
           items.push({
             value: tab.id || tab.uri,
-            label: `${tab.viewing ? '● ' : ''}${tab.title || untitledTab}`,
+            label: mentionPrefix(tab) + `${tab.viewing ? '● ' : ''}${tab.title || untitledTab}`,
             description: `${tab.viewing ? viewingPrefix : ''}${tab.domain || tab.url || ''}`,
             iconUri: tab.faviconUrl || 'chrome_product',
             uri: tab.uri,
@@ -371,9 +375,7 @@
           const minTag = tUi(loc, 'mention.minimizedTag');
           for (const win of data?.windows || []) {
             if (!win?.uri) continue;
-            const label = win.title || untitledWin;
-            const hay = `${label} ${win.processName || ''} ${win.pid || ''}`.toLowerCase();
-            if (lower && !hay.includes(lower)) continue;
+            const label = mentionPrefix(win) + (win.title || untitledWin);
             items.push({
               value: win.id || win.uri,
               label,
@@ -505,6 +507,7 @@
         const filtered = (Array.isArray(items) ? items : []).filter(opt => {
           if (!chromeMentionKindVisible(opt._cuKind, prefix)) return false;
           if (!lower) return true;
+          if (opt._cuRow) return targetSearch([opt._cuRow], term, settings).length > 0;
           return String(opt._cuSearchText || '').includes(lower);
         });
 
@@ -528,7 +531,9 @@
         if (disposed || !settings.mentionMenuEnabled) return [];
         try {
           const loc = getLocale();
+          const { prefix, term } = stripCategoryPrefix(rawQuery);
           const data = await hostCall('targets.listMaterialized', {
+            term, prefix,
             includeDesktopWindows: Boolean(settings.mentionShowDesktopWindows),
           });
           const options = [];
@@ -547,7 +552,7 @@
           const viewingPrefix = tUi(loc, 'targets.viewingPrefix');
           for (const tab of data?.tabs || []) {
             if (!tab?.uri) continue;
-            const label = `${tab.viewing ? '● ' : ''}${tab.title || untitledTab}`;
+            const label = mentionPrefix(tab) + `${tab.viewing ? '● ' : ''}${tab.title || untitledTab}`;
             const desc = `${tab.viewing ? viewingPrefix : ''}${tab.domain || tab.url || ''}`;
             const iconEl = R.createElement(TargetIcon, { src: tab.faviconUrl, size: 14 });
             const hoverCard = {
@@ -558,6 +563,7 @@
             };
             const opt = new MentionItem(createFileScope(tab.uri), [], desc, label, iconEl, undefined, hoverCard);
             opt._cuKind = 'chrome-tab';
+            opt._cuRow = tab;
             opt._cuSearchText = `${tab.title || ''} ${tab.domain || ''} ${tab.url || ''} ${tab.viewing ? 'current active 瀏覽中' : ''}`.toLowerCase();
             options.push(opt);
           }
@@ -567,7 +573,7 @@
             const minTag = tUi(loc, 'mention.minimizedTag');
             for (const win of data?.windows || []) {
               if (!win?.uri) continue;
-              const label = win.title || untitledWin;
+              const label = mentionPrefix(win) + (win.title || untitledWin);
               const desc = `${win.processName || 'App'} · PID ${win.pid}${win.minimized ? minTag : ''}`;
               const iconEl = R.createElement(TargetIcon, { src: win.iconUrl, fallback: 'window', size: 14 });
               const hoverCard = {
@@ -578,6 +584,7 @@
               };
               const opt = new MentionItem(createFileScope(win.uri), [], desc, label, iconEl, undefined, hoverCard);
               opt._cuKind = 'window';
+              opt._cuRow = win;
               opt._cuSearchText = `${win.title || ''} ${win.processName || ''} ${win.pid || ''}`.toLowerCase();
               options.push(opt);
             }
@@ -1298,7 +1305,6 @@
   const PageComponent = createComputerUsePage({
     React: R,
     renderIcon: renderCuIcon,
-    renderTargetIcon: (src, fallback) => R.createElement(TargetIcon, { src, fallback }),
     hostCall,
     getInitialSettings: () => ({ ...settings }),
     subscribeSettings,

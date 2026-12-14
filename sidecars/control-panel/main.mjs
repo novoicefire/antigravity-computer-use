@@ -9,6 +9,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettingsStore, getPluginDataDir, triggerGlowPreview } from './lib/settings.mjs';
 import { getManualLaunchCommand, patchAntigravityShortcuts } from './lib/launcher.mjs';
+import { pickerSource } from './lib/target-ui.mjs';
+import { createTargetActions } from './lib/target-actions.mjs';
 import { listLiveTargets, readChromeCdpEndpoint } from './lib/targets.mjs';
 import { createChromeTabDiscovery } from './lib/chrome-discovery.mjs';
 import { startRemoteDebuggingApproval } from './lib/chrome-allow.mjs';
@@ -22,7 +24,7 @@ const I18N_PATH = join(THIS_DIR, 'lib', 'i18n.mjs');
 
 function buildPanelI18nScript() {
   const code = readFileSync(I18N_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
-  return `globalThis.__computerUseI18n = (() => {\n${code}\nreturn { updateView, UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };\n})();\n`;
+  return `globalThis.__computerUseI18n = (() => {\n${code}\n${pickerSource()}\nreturn { createTargetPicker, updateView, UI_LANGUAGES, CU_I18N, normalizeUiLanguage, resolveUiLocale, tUi, getColorSwatches };\n})();\n`;
 }
 
 function loadPreloadJs(env = process.env) {
@@ -96,9 +98,11 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
     return `http://127.0.0.1:${port}/${cleanToken ? `?token=${encodeURIComponent(cleanToken)}` : ''}`;
   };
 
+  const actions = createTargetActions({settingsStore,env,dataDir,chromeDiscovery});
   const instanceId = randomUUID();
   const cdpHost = startCdpNativeHost({
     instanceId,
+    actions,
     settingsStore,
     dataDir,
     getPanelUrl,
@@ -216,13 +220,30 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
           const includeWindows = url.searchParams.has('windows')
             ? url.searchParams.get('windows') !== '0'
             : cur.mentionShowDesktopWindows;
-          const data = await listLiveTargets({ includeDesktopWindows: includeWindows, env, chromeDiscovery });
+          const data = await listLiveTargets({ includeDesktopWindows: includeWindows, env, chromeDiscovery, recent:actions.recent });
           sendJson(res, 200, { ok: true, data });
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/targets/connect-chrome') {
           await chromeDiscovery.connect(readChromeCdpEndpoint({ env }));
           sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/targets/preview') {
+          const {key,kind} = await readJsonBody(req);
+          sendJson(res, 200, {ok:true, data:await actions.preview(key,kind)});
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/targets/remember') {
+          const {keys} = await readJsonBody(req);
+          actions.remember(keys);
+          sendJson(res, 200, {ok:true});
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/targets/attach-batch') {
+          const {keys} = await readJsonBody(req);
+          const file = await actions.batch(keys);
+          sendJson(res, 200, await cdpHost.attachReference(file));
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/targets/attach') {
@@ -235,7 +256,8 @@ export async function startControlPanelSidecar({ env = process.env, dataDir = ge
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not found');
       } catch (err) {
-        sendJson(res, 500, { ok: false, error: err?.message || String(err) });
+        const status = {'stale-target':409, 'preview-disabled':403, 'preview-unavailable':503}[err?.message];
+        sendJson(res, Number.isInteger(status) ? status : 500, { ok: false, error: err?.message || String(err) });
       }
     });
 

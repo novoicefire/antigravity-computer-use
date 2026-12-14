@@ -96,6 +96,13 @@ irm https://raw.githubusercontent.com/novoicefire/antigravity-computer-use/main/
 - **即時目標**：搜尋與篩選（`全部 / Chrome / 視窗`）、桌面視窗「閃一下」定位，並點選附加分頁或視窗至目前對話（無聚焦輸入框時自動複製目標參照至剪貼簿）。
 - **系統與更新**（右側面板為「**系統**」）：視覺化檢視 OS、Antigravity CDP、Chrome 遠端偵錯、`cua-driver`、Python / Node / Git 狀態，提供一鍵「修補除錯埠捷徑」、「檢查更新」（偵測到新版時自動顯示對應的更新／升級按鈕與即時進度紀錄）以及 GitHub／版本紀錄／問題回報快速入口。
 
+### v2.5.0 目標選取技巧
+
+- **多選**　開啟「即時目標 → 多選」，勾選不同分頁和視窗，再按「附加至對話」。搜尋、切換分類或重新整理時會保留選取順序。若目標關閉或分頁換了網址，請清除後重新選取。沒有可用的對話輸入框時，請貼上已複製的參照。
+- **我的最愛**　按 ☆ 收藏網站或桌面程式，再按 ★ 取消。收藏會排在同類搜尋結果前面。「我的最愛」只列出目前開啟的目標，同一網站的不同分頁仍可分開選取。
+- **搜尋與別名**　按 ✎ 設定別名，例如將 GitHub 設成 `gh`，清空並儲存即可移除。同一網站來源或同一執行檔共用收藏與別名。面板搜尋支援多個關鍵字及模糊比對。試試 `gh issue`、`★`、`active` 或 `recent`。在對話框可輸入 `@tab:gh issue`、`@cu:★`、`@cu:active`、`@cu:recent`。最近使用只記錄這次 Sidecar 啟動後從面板附加或複製的目標。
+- **預覽縮圖**　預設關閉。開啟後以滑鼠停留或用 Tab 鍵聚焦目標約 400 毫秒，即可預覽已連線的 Chrome 分頁或桌面視窗。按 Esc 隱藏。縮圖最大寬度 320px，只在記憶體快取 10 秒。無法擷取時請確認 Chrome 已連線或視窗未最小化。
+
 ### 3. 背景分頁截圖與 Chrome 遠端桌面最佳實務
 - 使用 `get_browser_state(include_screenshot=true)` 時直接透過 CDP 擷取渲染畫面，即使 Chrome 被 Antigravity 蓋在後方或正在看其他分頁也能正常截圖。
 - **「蓋在底下」優於「按 `—` 最小化」**：操作頻繁更新的畫面或 **Chrome 遠端桌面（`remotedesktop.google.com`）** `<canvas>` 時，請保持視窗未被最小化，避免 Chromium 進入省電凍結而暫停繪製。
@@ -168,7 +175,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.4.0)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.5.0)
 ├── assets/                             # 外掛圖示與 README 封面
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
@@ -204,6 +211,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.5.0** 新增跨分頁與視窗多選、選用式縮圖預覽、我的最愛、別名與多關鍵字搜尋。
 - **v2.4.0**：新增 `@tab:`、`@win:` 篩選入口，可分開更新外掛與驅動（`-Mode plugin | driver | all`），並改善分頁辨識、面板重試及與其他外掛的相容性。同步換上新版外掛圖示和 16:9 README 寬版封面。
 - **v2.3.2**：以全新設計的 2D 美漫貼紙風格 `512×512` 透明 PNG（`assets/logo.png`）取代舊版 `assets/logo.svg`，並同步更新 `plugin.json` 與中英雙語說明書頁首視覺。
 - **v2.3.1**：於雙側面板「系統與更新」底部新增中英雙語「關於與支援」卡片（GitHub 專案／版本紀錄／回報問題），並讓頂部版本膠囊可直接點擊開啟 Releases 頁面。

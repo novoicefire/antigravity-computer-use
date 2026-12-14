@@ -752,11 +752,7 @@
         </div>
         <button id="btn-refresh-targets" class="btn" type="button" data-i18n="targets.shortRefreshBtn">Refresh</button>
       </div>
-      <div class="filter-row" role="group" data-i18n-aria-label="targets.filterAria" aria-label="Filter target types">
-        <button class="filter-pill" type="button" data-filter="all" aria-pressed="true">All</button>
-        <button class="filter-pill" type="button" data-filter="tabs" aria-pressed="false">Chrome</button>
-        <button class="filter-pill" type="button" data-filter="wins" aria-pressed="false">Windows</button>
-      </div>
+      <div id="target-tools"></div>
 
       <div id="chrome-connection" class="card" hidden>
         <div class="row-col">
@@ -773,14 +769,7 @@
         </div>
       </div>
 
-      <div id="sec-tabs">
-        <div class="sec-head"><div class="section-title" id="tabs-heading">Chrome Tabs</div></div>
-        <div id="targets-tabs" class="card"><div class="row"><span class="desc" data-i18n="targets.scanning">Scanning...</span></div></div>
-      </div>
-      <div id="sec-wins">
-        <div class="sec-head"><div class="section-title" id="wins-heading">Windows Desktop Apps</div></div>
-        <div id="targets-wins" class="card"><div class="row"><span class="desc" data-i18n="targets.scanning">Scanning...</span></div></div>
-      </div>
+      <div id="target-list"><span class="desc" data-i18n="targets.scanning">Scanning…</span></div>
     </div>
 
     <!-- 分頁 2：外觀與行為 -->
@@ -1043,7 +1032,7 @@
       let latestUpdateStatus = null;
       let checkingUpdateNow = false;
       let activeTab = 'targets';
-      let targetFilter = 'all';
+      const picker = i18n.createTargetPicker();
       let chromeConnecting = false;
       let updatePollTimer = null;
 
@@ -1126,6 +1115,7 @@
 
       const tabButtons = [...document.querySelectorAll('.tab-btn')];
       function switchTab(nextTab, focusBtn = false) {
+        picker.hide();
         activeTab = nextTab;
         tabButtons.forEach(b => {
           const on = b.dataset.tab === activeTab;
@@ -1254,8 +1244,8 @@
         if (cursorPicker && /^#[0-9a-fA-F]{6}$/.test(cursor)) cursorPicker.value = cursor;
 
         updatePreviewStage(currentSettings);
+        renderTargets();
         if (localeChanged) {
-          renderTargets();
           renderUpdateCheck();
           void pollUpdateStatus();
           void checkUpdates(true);
@@ -1274,7 +1264,9 @@
           if (data.ok && data.settings) {
             renderSettings(data.settings);
             if (toastMsg) showToast(typeof toastMsg === 'function' ? toastMsg() : toastMsg);
+            return true;
           }
+          showToast(t('toast.saveFailed'));
         } catch {
           showToast(t('toast.saveFailed'));
         }
@@ -1378,7 +1370,7 @@
           if (navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(text);
             showToast(okMsg);
-            return;
+            return true;
           }
         } catch {}
         showToast(t('toast.clipboardFailed'));
@@ -1685,122 +1677,42 @@
         return true;
       }
 
-      function renderTargetIcon(src, fallback) {
-        const graphic = src ? `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer" />` : fallback;
-        return `<span class="t-icon" aria-hidden="true">${graphic}</span>`;
+      async function targetRequest(action, payload) {
+        const res = await fetch(apiUrl('/api/targets/'+action), {
+          method:'POST', headers:apiHeaders(true), body:JSON.stringify(payload),
+        });
+        const result = await res.json();
+        if (!result.ok && !result.materialized) throw new Error(result.error || 'request failed');
+        return result;
       }
 
       function renderTargets() {
-        const hasChromeCard = renderChromeConnection();
-        const rawQ = document.getElementById('target-search')?.value || '';
-        const q = rawQ.trim().toLowerCase();
-        const clearBtn = document.getElementById('btn-clear-search');
-        if (clearBtn) clearBtn.hidden = !rawQ;
-
-        const tabs = (latestTargets.tabs || []).filter(item => !q || `${item.title} ${item.domain} ${item.url}`.toLowerCase().includes(q));
-        const wins = (latestTargets.windows || []).filter(w => !q || `${w.title} ${w.processName}`.toLowerCase().includes(q));
-        const total = tabs.length + wins.length;
-
-        document.querySelectorAll('.filter-pill').forEach(pill => {
-          const f = pill.dataset.filter;
-          pill.setAttribute('aria-pressed', f === targetFilter ? 'true' : 'false');
-          if (f === 'all') pill.textContent = t('targets.filterAll', { count: total });
-          else if (f === 'tabs') pill.textContent = t('targets.shortFilterTabs', { count: tabs.length });
-          else if (f === 'wins') pill.textContent = t('targets.shortFilterWins', { count: wins.length });
-        });
-
-        document.getElementById('tabs-heading').textContent = t('targets.tabsHeading', { count: tabs.length });
-        document.getElementById('wins-heading').textContent = t('targets.winsHeading', { count: wins.length });
-
-        const showTabs = targetFilter === 'all' || targetFilter === 'tabs';
-        const showWins = targetFilter === 'all' || targetFilter === 'wins';
-        document.getElementById('sec-tabs').hidden = !showTabs || (tabs.length === 0 && hasChromeCard);
-        document.getElementById('sec-wins').hidden = !showWins;
-
-        const untitledTab = t('targets.untitledTab');
-        const viewingPrefix = t('targets.viewingPrefix');
-        const viewingBadge = t('targets.viewingBadge');
-        const clearLabel = t('targets.shortClearBtn');
-
-        const focusKey = document.activeElement?.dataset?.focusKey;
-        const tabsEl = document.getElementById('targets-tabs');
-        tabsEl.innerHTML = tabs.length
-          ? tabs.map((item, i) => `
-            <div class="target-item">
-              <button class="target-main" type="button" data-kind="tab" data-focus-key="tab-${esc(item.id)}" data-idx="${i}" title="${esc(item.title || untitledTab)}\n${esc(item.url || item.domain)}">
-                ${renderTargetIcon(item.faviconUrl, '🌐')}
-                <div class="t-meta">
-                  <div class="t-title">${esc(item.title || untitledTab)}</div>
-                  <div class="t-sub">${esc((item.viewing ? viewingPrefix : '') + (item.domain || item.url || ''))}</div>
-                </div>
-                ${item.viewing ? `<span class="pill-viewing">${esc(viewingBadge)}</span>` : ''}
-              </button>
-            </div>
-          `).join('')
-          : `<div class="row"><span class="desc">${esc(q ? t('targets.shortNoTabsMatch', { query: rawQ.trim() }) : t('targets.shortNoTabs'))}</span>${q ? `<button class="btn btn-sm" data-clear-q="1" type="button">${esc(clearLabel)}</button>` : ''}</div>`;
-
-        const untitledWin = t('targets.untitledWin');
-        const minTag = t('targets.minimized');
-        const locateBtn = t('targets.locateBtn');
-        const locateTitle = t('targets.locateTitle');
-
-        const winsEl = document.getElementById('targets-wins');
-        winsEl.innerHTML = wins.length
-          ? wins.map((w, i) => `
-            <div class="target-item">
-              <button class="target-main" type="button" data-kind="win" data-focus-key="win-${esc(w.id)}" data-idx="${i}" title="${esc(w.title || untitledWin)}\n${esc(w.processName)} (PID ${esc(w.pid)})">
-                ${renderTargetIcon(w.iconUrl, '🪟')}
-                <div class="t-meta">
-                  <div class="t-title">${esc(w.title || untitledWin)}</div>
-                  <div class="t-sub">${esc(w.processName)} · PID ${esc(w.pid)}${w.minimized ? esc(minTag) : ''}</div>
-                </div>
-              </button>
-              ${w.hwnd > 0 ? `<button class="target-locate" data-focus-key="locate-${esc(w.id)}" type="button" data-hwnd="${esc(w.hwnd)}" aria-label="${esc(t('targets.locateAria', { title: w.title }))}" title="${esc(locateTitle)}">${esc(locateBtn)}</button>` : ''}
-            </div>
-          `).join('')
-          : `<div class="row"><span class="desc">${esc(q ? t('targets.shortNoWinsMatch', { query: rawQ.trim() }) : t('targets.shortNoWins'))}</span>${q ? `<button class="btn btn-sm" data-clear-q="1" type="button">${esc(clearLabel)}</button>` : ''}</div>`;
-
-        if (focusKey) {
-          const btn = [...document.querySelectorAll('[data-focus-key]')].find(el => el.dataset.focusKey === focusKey);
-          (btn || document.getElementById('target-search'))?.focus({preventScroll:true});
-        }
-        tabsEl.querySelectorAll('.target-main').forEach(btn => {
-          btn.addEventListener('click', () => void attachTarget(tabs[Number(btn.dataset.idx)]));
-        });
-        winsEl.querySelectorAll('.target-main').forEach(btn => {
-          btn.addEventListener('click', () => void attachTarget(wins[Number(btn.dataset.idx)]));
-        });
-        winsEl.querySelectorAll('.target-locate').forEach(btn => {
-          btn.addEventListener('click', () => void triggerGlowPreview(Number(btn.dataset.hwnd)));
-        });
-        document.querySelectorAll('[data-clear-q]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const inp = document.getElementById('target-search');
-            if (inp) { inp.value = ''; inp.focus(); }
-            renderTargets();
-          });
+        renderChromeConnection();
+        const query = document.getElementById('target-search').value;
+        document.getElementById('btn-clear-search').hidden = !query;
+        picker.render(document.getElementById('target-tools'),document.getElementById('target-list'),{
+          settings:currentSettings,targets:latestTargets,query,locale:currentLocale,t,
+          save:patch => savePatch(patch,null),
+          preview:async (key,kind) => (await targetRequest('preview',{key,kind})).data,
+          locate:triggerGlowPreview,
+          attach:row => attach([row.key],row),
+          batch:keys => attach(keys),
         });
       }
 
-      async function attachTarget(target) {
-        if (!target) return;
+      async function attach(keys, target) {
         try {
-          const res = await fetch(apiUrl('/api/targets/attach'), {
-            method: 'POST',
-            headers: apiHeaders(true),
-            body: JSON.stringify({ target }),
-          });
-          const data = await res.json();
-          if (data.ok) {
-            showToast(t('toast.attached', { title: target.title || '' }));
-            return;
-          }
-          if (data?.materialized?.fallbackText) {
-            await copyText(data.materialized.fallbackText, t('toast.copiedTarget'));
-            return;
-          }
-        } catch {}
-        showToast(t('toast.attachFailed'));
+          const result = target ? await targetRequest('attach',{target}) : await targetRequest('attach-batch',{keys});
+          if (result.ok) {
+            showToast(target ? t('toast.attached',{title:target.title}) : t('picker.attached',{count:keys.length}));
+          } else if (!await copyText(result.materialized.fallbackText, t('toast.copiedTarget'))) return false;
+          void targetRequest('remember',{keys}).then(loadTargets).catch(() => {});
+          return true;
+        } catch (err) {
+          showToast(t(err.message === 'stale-target' ? 'picker.stale' : 'toast.attachFailed'));
+          void loadTargets();
+          return false;
+        }
       }
 
       let targetsPending = false;
@@ -1843,19 +1755,6 @@
         void copyText('chrome://inspect/#remote-debugging', t('toast.chromeUrlCopied'));
       });
       document.getElementById('btn-recheck-chrome')?.addEventListener('click', () => void loadTargets());
-
-      document.querySelectorAll('.filter-pill').forEach(pill => {
-        pill.addEventListener('click', () => {
-          targetFilter = pill.dataset.filter || 'all';
-          renderTargets();
-        });
-      });
-
-      document.getElementById('pane-targets')?.addEventListener('error', event => {
-        if (!(event.target instanceof HTMLImageElement)) return;
-        const isWin = Boolean(event.target.closest('.target-item')?.querySelector('.target-locate'));
-        event.target.replaceWith(document.createTextNode(isWin ? '🪟' : '🌐'));
-      }, true);
 
       document.getElementById('target-search')?.addEventListener('input', renderTargets);
       document.getElementById('btn-clear-search')?.addEventListener('click', () => {

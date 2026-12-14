@@ -20,7 +20,7 @@ export function connectCdpWebSocket(wsUrl, { connectTimeoutMs = 5000, commandTim
       wsUrl,
       socket,
       closed: false,
-      send(method, params = {}) {
+      send(method, params = {}, sessionId) {
         if (client.closed || socket.readyState !== WebSocket.OPEN) {
           return Promise.reject(new Error('CDP WebSocket 未連線'));
         }
@@ -28,11 +28,11 @@ export function connectCdpWebSocket(wsUrl, { connectTimeoutMs = 5000, commandTim
         return new Promise((res, rej) => {
           const timer = setTimeout(() => {
             pending.delete(id);
-            rej(new Error(`CDP 指令超時: ${method}`));
+            rej(Object.assign(new Error(`CDP 指令超時: ${method}`), {code:'CDP_TIMEOUT'}));
           }, commandTimeoutMs);
           pending.set(id, { resolve: res, reject: rej, timer });
           try {
-            socket.send(JSON.stringify({ id, method, params }));
+            socket.send(JSON.stringify({ id, method, params, sessionId }));
           } catch (err) {
             clearTimeout(timer);
             pending.delete(id);

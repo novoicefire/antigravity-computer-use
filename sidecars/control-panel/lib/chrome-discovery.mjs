@@ -104,6 +104,48 @@ export function createChromeTabDiscovery({ connectSocket = connectCdpWebSocket, 
       return probeChromeHttp(endpoint);
     },
 
+    async capture(endpoint, target) {
+      // A preview may reuse an approved session but must never start an approval flow.
+      const checkTarget = async () => {
+        const list = await this.list(endpoint);
+        const matches = list.targets.filter(t => t.type === 'page' && t.id === target.cdpTargetId && t.url === target.url);
+        if (matches.length !== 1 || !target.cdpTargetId) throw new Error('stale-target');
+      };
+      await checkTarget();
+      const client = session?.client;
+      let page, sid;
+      try {
+        if (client) {
+          const attached = await client.send('Target.attachToTarget', {targetId: target.cdpTargetId, flatten: true});
+          sid = attached.sessionId;
+          if (!sid) throw new Error('preview-unavailable');
+          page = client;
+        } else {
+          if (!/^[a-z0-9_-]+$/i.test(target.cdpTargetId)) throw new Error('preview-unavailable');
+          page = await connectSocket('ws://127.0.0.1:' + endpoint.port + '/devtools/page/' + target.cdpTargetId,
+            {connectTimeoutMs: 1800, commandTimeoutMs: 2500});
+        }
+        // Hidden tabs can miss the first compositor frame. Keep the same session,
+        // never activate the tab, and stop if the original target has navigated.
+        for (let attempt = 0; ; attempt++) {
+          let shot;
+          try {
+            shot = await page.send('Page.captureScreenshot',
+              {format:'jpeg', quality:65, captureBeyondViewport:false}, sid);
+          } catch (err) {
+            if (err.code !== 'CDP_TIMEOUT' || attempt >= 2 || page.closed) throw err;
+            await checkTarget();
+            continue;
+          }
+          await checkTarget();
+          return {data: shot.data, mimeType:'image/jpeg'};
+        }
+      } finally {
+        if (sid) await client.send('Target.detachFromTarget', {sessionId:sid}).catch(() => {});
+        else if (page && page !== client) page.close();
+      }
+    },
+
     disconnect,
   };
 }

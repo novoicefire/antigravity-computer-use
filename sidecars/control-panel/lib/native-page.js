@@ -1,7 +1,7 @@
 // Computer Use 中央主畫面原生設定與控制台頁面元件 (/computer-use)：
 // 採用 Antigravity 原生膠囊與卡片語彙，支援繁體中文／English 即時切換、視覺預覽、目標定位與非同步更新進度。
 
-function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCall, getInitialSettings, subscribeSettings, onAttachTarget }) {
+function createComputerUsePage({ React: R, renderIcon, hostCall, getInitialSettings, subscribeSettings, onAttachTarget }) {
   if (!R) return null;
   const h = R.createElement;
   const REPO_URL = 'https://github.com/novoicefire/antigravity-computer-use';
@@ -112,7 +112,9 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
     const [checkingUpdate, setCheckingUpdate] = R.useState(false);
     const [updateStatus, setUpdateStatus] = R.useState(null);
     const [targets, setTargets] = R.useState(null);
-    const [targetFilter, setTargetFilter] = R.useState('all');
+    const [picker] = R.useState(() => createTargetPicker());
+    const toolsRef = R.useRef(null);
+    const rowsRef = R.useRef(null);
     const [chromeConnecting, setChromeConnecting] = R.useState(false);
     const [search, setSearch] = R.useState('');
     const [toast, setToast] = R.useState(null);
@@ -265,8 +267,11 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
         const next = await hostCall('settings.update', { patch });
         if (next) setSettings(next);
         if (msg) flashToast(msg);
+        return true;
       } catch {
+        void loadState();
         flashToast(t('toast.saveFailed'));
+        return false;
       }
     };
 
@@ -336,29 +341,39 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(text);
           flashToast(okMsg);
-          return;
+          return true;
         }
       } catch {}
       flashToast(t('toast.clipboardFailed'));
     };
 
-    const attachTarget = async target => {
+    const attach = async (keys, target) => {
       try {
-        target = { ...target, ...await hostCall('targets.materialize', { target }) };
-      } catch {
-        flashToast(t('toast.attachFailed'));
-        return;
+        const file = target ? await hostCall('targets.materialize', {target}) : await hostCall('targets.batch', {keys});
+        if (onAttachTarget?.(file)?.ok) {
+          flashToast(target ? t('toast.attached', {title:target.title}) : t('picker.attached',{count:keys.length}));
+        } else if (!await copyText(file.fallbackText, t('toast.copiedTarget'))) return false;
+        void hostCall('targets.remember',{keys}).then(loadTargets).catch(() => {});
+        return true;
+      } catch (err) {
+        flashToast(t(err.message === 'stale-target' ? 'picker.stale' : 'toast.attachFailed'));
+        void loadTargets();
+        return false;
       }
-      if (onAttachTarget?.(target)?.ok) {
-        flashToast(t('toast.attached', { title: target.title || '' }));
-        return;
-      }
-      if (target.fallbackText) {
-        await copyText(target.fallbackText, t('toast.copiedTarget'));
-        return;
-      }
-      flashToast(t('toast.attachFailed'));
     };
+
+    R.useLayoutEffect(() => {
+      if (tab !== 'targets') return;
+      picker.render(toolsRef.current,rowsRef.current,{
+        settings, targets, query:search, locale, t, native:true,
+        save:patch => updateSetting(patch, null),
+        preview:(key,kind) => hostCall('targets.preview',{key,kind}),
+        locate:previewGlow,
+        attach:row => attach([row.key],row),
+        batch:keys => attach(keys),
+      });
+    }, [tab,settings,targets,search,locale]);
+    R.useLayoutEffect(() => () => picker.dispose(), [tab,picker]);
 
     const connectChrome = async () => {
       setChromeConnecting(true);
@@ -397,13 +412,6 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
     // 目標篩選計算
     const chromeState = targets?.chromeState;
     const allTabs = targets?.tabs || [];
-    const allWins = targets?.windows || [];
-    const q = search.trim().toLowerCase();
-    const filteredTabs = allTabs.filter(item => !q || `${item.title || ''} ${item.domain || ''} ${item.url || ''}`.toLowerCase().includes(q));
-    const filteredWins = allWins.filter(w => !q || `${w.title || ''} ${w.processName || ''}`.toLowerCase().includes(q));
-    const showTabsSection = targetFilter === 'all' || targetFilter === 'tabs';
-    const showWinsSection = targetFilter === 'all' || targetFilter === 'wins';
-
     // 狀態膠囊計算
     const chromePill = chromeState === 'connected'
       ? { level: 'pass', text: t('pill.chrome.connected', { count: allTabs.length }) }
@@ -857,27 +865,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
               h('button', { type: 'button', className: 'cu-page-btn', onClick: loadTargets }, t('targets.refreshBtn'))
             ),
 
-            h(
-              'div',
-              { className: 'cu-filter-row', role: 'group', 'aria-label': t('targets.filterAria') },
-              [
-                ['all', t('targets.filterAll', { count: filteredTabs.length + filteredWins.length })],
-                ['tabs', t('targets.filterTabs', { count: filteredTabs.length })],
-                ['wins', t('targets.filterWins', { count: filteredWins.length })],
-              ].map(([id, label]) =>
-                h(
-                  'button',
-                  {
-                    key: id,
-                    type: 'button',
-                    className: 'cu-filter-pill',
-                    'aria-pressed': targetFilter === id,
-                    onClick: () => setTargetFilter(id),
-                  },
-                  label
-                )
-              )
-            ),
+            h('div', {ref:toolsRef}),
 
             // Chrome 引導連線卡
             (chromeState && chromeState !== 'connected')
@@ -933,103 +921,7 @@ function createComputerUsePage({ React: R, renderIcon, renderTargetIcon, hostCal
                 )
               : null,
 
-            showTabsSection && (filteredTabs.length > 0 || chromeState === 'connected') &&
-              h(
-                'section',
-                null,
-                h('div', { className: 'cu-page-sec-head' }, h('h2', { className: 'cu-page-sec-title' }, t('targets.tabsHeading', { count: filteredTabs.length }))),
-                h(
-                  'div',
-                  { className: 'cu-page-card' },
-                  filteredTabs.length
-                    ? filteredTabs.map(item =>
-                        h(
-                          'div',
-                          { key: item.id, className: 'cu-target-item' },
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'cu-target-main',
-                              title: `${item.title || t('targets.untitledTab')}\n${item.url || item.domain || ''}`,
-                              onClick: () => void attachTarget(item),
-                            },
-                            renderTargetIcon(item.faviconUrl),
-                            h(
-                              'div',
-                              { className: 'cu-page-row-text' },
-                              h('div', { className: 'cu-page-label', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title || t('targets.untitledTab')),
-                              h('div', { className: 'cu-page-desc', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${item.viewing ? t('targets.viewingPrefix') : ''}${item.domain || item.url || ''}`)
-                            ),
-                            item.viewing ? h('span', { className: 'cu-page-badge cu-pass' }, t('targets.viewingBadge')) : null,
-                            h('span', { className: 'cu-target-action-hint', 'aria-hidden': true }, t('targets.attachHint'))
-                          )
-                        )
-                      )
-                    : h(
-                        SettingRow,
-                        {
-                          title: q ? t('targets.noTabsMatch', { query: search.trim() }) : t('targets.noTabs'),
-                          right: q ? h('button', { type: 'button', className: 'cu-page-btn cu-sm', onClick: () => setSearch('') }, t('targets.clearBtn')) : null,
-                        }
-                      )
-                )
-              ),
-
-            showWinsSection &&
-              h(
-                'section',
-                null,
-                h('div', { className: 'cu-page-sec-head' }, h('h2', { className: 'cu-page-sec-title' }, t('targets.winsHeading', { count: filteredWins.length }))),
-                h(
-                  'div',
-                  { className: 'cu-page-card' },
-                  filteredWins.length
-                    ? filteredWins.map(w =>
-                        h(
-                          'div',
-                          { key: w.id, className: 'cu-target-item' },
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'cu-target-main',
-                              title: `${w.title}\n${w.processName} (PID ${w.pid})`,
-                              onClick: () => void attachTarget(w),
-                            },
-                            renderTargetIcon(w.iconUrl, 'window'),
-                            h(
-                              'div',
-                              { className: 'cu-page-row-text' },
-                              h('div', { className: 'cu-page-label', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, w.title || t('targets.untitledWin')),
-                              h('div', { className: 'cu-page-desc', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${w.processName} · PID ${w.pid}${w.minimized ? t('targets.minimized') : ''}`)
-                            ),
-                            h('span', { className: 'cu-target-action-hint', 'aria-hidden': true }, t('targets.attachHint'))
-                          ),
-                          w.hwnd > 0
-                            ? h(
-                                'button',
-                                {
-                                  type: 'button',
-                                  className: 'cu-target-locate',
-                                  'aria-label': t('targets.locateAria', { title: w.title }),
-                                  title: t('targets.locateTitle'),
-                                  onClick: () => void previewGlow(w.hwnd),
-                                },
-                                t('targets.locateBtn')
-                              )
-                            : null
-                        )
-                      )
-                    : h(
-                        SettingRow,
-                        {
-                          title: q ? t('targets.noWinsMatch', { query: search.trim() }) : t('targets.noWins'),
-                          right: q ? h('button', { type: 'button', className: 'cu-page-btn cu-sm', onClick: () => setSearch('') }, t('targets.clearBtn')) : null,
-                        }
-                      )
-                )
-              )
+            h('div', {ref:rowsRef})
           ),
 
         // Tab 3: 系統與更新

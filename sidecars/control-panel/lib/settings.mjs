@@ -23,6 +23,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   autoUpdateIntervalHours: 6,
   autoPatchShortcut: true,
   liveTargetsAutoRefresh: true,
+  targetPreviews: false,
+  favoriteTargets: [],
+  targetAliases: {},
 });
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -70,6 +73,22 @@ export function sanitizeSettingsPatch(patch, base = DEFAULT_SETTINGS) {
   const next = { ...DEFAULT_SETTINGS, ...(base && typeof base === 'object' ? base : {}) };
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return next;
 
+  const validKey = key => typeof key === 'string' && /^(site|app):[0-9a-f]{32}$/.test(key);
+  if (Array.isArray(patch.favoriteTargets)) {
+    next.favoriteTargets = [...new Set(patch.favoriteTargets.filter(validKey))];
+  }
+  if (patch.targetAliases && typeof patch.targetAliases === 'object' && !Array.isArray(patch.targetAliases)) {
+    next.targetAliases = {};
+    const used = new Set();
+    for (const [key, value] of Object.entries(patch.targetAliases)) {
+      if (!validKey(key) || typeof value !== 'string') continue;
+      const alias = value.normalize('NFKC').trim();
+      if (!alias || alias.length > 40 || /(?:^|\s)(active|recent|★)(?:$|\s)/i.test(alias) || /[\x00-\x1f:]/.test(alias) || used.has(alias.toLowerCase())) continue;
+      next.targetAliases[key] = alias;
+      used.add(alias.toLowerCase());
+    }
+  }
+
   const boolKeys = [
     'glowEnabled',
     'excludeFromCapture',
@@ -81,6 +100,7 @@ export function sanitizeSettingsPatch(patch, base = DEFAULT_SETTINGS) {
     'autoUpdateEnabled',
     'autoPatchShortcut',
     'liveTargetsAutoRefresh',
+    'targetPreviews',
   ];
   for (const key of boolKeys) {
     if (typeof patch[key] === 'boolean') next[key] = patch[key];

@@ -96,6 +96,13 @@ After installation, send `/computer-use-guide` in Antigravity chat anytime for a
 - **Live Targets** (right pane: **Targets**): Search, filter (`All` / `Chrome` / `Windows`), flash-locate desktop windows, and attach live Chrome tabs or Windows windows directly into the active composer (copies a reference to clipboard if no focused composer is open).
 - **System & Updates** (right pane: **System**): Visual health status for OS, Antigravity CDP, Chrome remote debugging, `cua-driver`, Python/Node/Git, plus **Repair Shortcuts**, **Check Updates**, state-driven plugin/driver update buttons with live progress logs, and quick GitHub/Releases/Issues links.
 
+### Selecting targets in v2.5.0
+
+- **Select multiple** in Live Targets, check tabs and windows across filters, then choose **Attach to chat**. One reference preserves selection order across searches and refreshes. If a target closes or a tab changes URL, clear the selection and pick again. Paste the copied references if no composer is available.
+- **Favorites**. Click ☆ to pin an HTTP(S) site or desktop app and ★ to unpin it. Equal matches prefer favorites. The Favorites filter only shows open targets, with each tab listed separately.
+- **Search and aliases**. Use ✎ to set an alias such as `gh` for GitHub. Save a blank alias to remove it. Favorites and aliases apply to the same website origin or application executable. Try `gh issue`, `★`, `active` or `recent` in the panel, or `@tab:gh issue`, `@cu:★`, `@cu:active` and `@cu:recent` in chat. Search supports fuzzy matches and multiple terms. Recent targets include successful panel attachments and copies during this Sidecar session only.
+- **Thumbnails** are off by default. Enable them, then hover or focus a row with Tab for 400 ms. Press Esc to hide the preview. Thumbnails are at most 320 px wide and cached in memory for 10 seconds. If unavailable, connect Chrome or restore the minimized window.
+
 ### 3. Background Screenshots & Chrome Remote Desktop Tips
 - `get_browser_state(include_screenshot=true)` captures directly from Chrome's CDP pipeline, working even when Chrome is covered by Antigravity or viewing another tab.
 - **Keep Windows Covered Rather Than Minimized**: When automating live `<canvas>` sessions such as Chrome Remote Desktop (`remotedesktop.google.com`), leave Chrome unminimized behind other windows so Windows/Chromium power throttling does not freeze frame rendering.
@@ -168,7 +175,7 @@ Prefer adjusting options in **Computer Use → Appearance & Behavior** (hot-relo
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.4.0)
+├── plugin.json                         # Plugin manifest & version (v2.5.0)
 ├── assets/                             # Plugin icon and README cover
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
@@ -192,6 +199,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.5.0** Adds mixed tab and window selection, opt-in thumbnails, favorites, aliases and multi-term search.
 - **v2.4.0**: Adds `@tab:` and `@win:` filters, separates plugin and driver updates (`-Mode plugin | driver | all`), and improves tab matching, panel recovery, and coexistence with other plugins. Includes a new icon and 16:9 README hero banner.
 - **v2.3.2**: Replaced legacy `assets/logo.svg` with a custom 2D pop-art comic-sticker `512×512` transparent PNG (`assets/logo.png`) across `plugin.json` and the bilingual READMEs.
 - **v2.3.1**: Added a bilingual **About & Links** card (GitHub repo, Releases, Report Issue) at the bottom of System & Updates and made the header version pill clickable to open Releases.

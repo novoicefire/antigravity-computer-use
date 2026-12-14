@@ -14,6 +14,8 @@ import {
   writeAccentColor,
   writeRuntimeState,
 } from './settings.mjs';
+import { pickerSource } from './target-ui.mjs';
+import { createTargetActions } from './target-actions.mjs';
 import { listLiveTargets, listMaterializedTargets, materializeTargetFile, readChromeCdpEndpoint } from './targets.mjs';
 import { checkPluginUpdate, createUpdateManager, readLocalManifestVersion, PLUGIN_ROOT, runHealthChecks, runPluginUpdate } from './doctor.mjs';
 import { normalizeUiLanguage, resolveUiLocale } from './i18n.mjs';
@@ -151,7 +153,7 @@ export function buildInjectedBundle({ declaredNames, settings, panelUrl, version
   const pageCode = readFileSync(PAGE_PATH, 'utf8');
   const injectorCode = readFileSync(INJECTOR_PATH, 'utf8');
   const mentionCode = readFileSync(MENTION_PATH, 'utf8').replace(/^\s*export\s+\{[\s\S]*?\}\s*;?\s*$/m, '');
-  const combined = `${i18nCode}\n${mentionCode}\n${bindingsCode}\n${pageCode}\n${injectorCode}`;
+  const combined = `${pickerSource()}\n${i18nCode}\n${mentionCode}\n${bindingsCode}\n${pageCode}\n${injectorCode}`;
   const bundleHash = createHash('sha256').update(combined).digest('hex').slice(0, 16);
   return [
     `globalThis.__computerUseConfig = ${JSON.stringify({
@@ -186,6 +188,7 @@ export function startCdpNativeHost({
   chromeDiscovery,
   updateManager = createUpdateManager(),
   instanceId,
+  actions = createTargetActions({settingsStore,dataDir,env,chromeDiscovery}),
 } = {}) {
   const version = readLocalManifestVersion() || '—';
   const discoverNames = createSymbolCache(dataDir);
@@ -244,13 +247,23 @@ export function startCdpNativeHost({
       const locale = (reqLang === 'zh-TW' || reqLang === 'en') ? reqLang : resolveUiLocale(curSettings.uiLanguage, '');
       if (req.method === 'targets.list') {
         const includeWindows = req.includeDesktopWindows ?? curSettings.mentionShowDesktopWindows;
-        reply = { ok: true, data: await listLiveTargets({ includeDesktopWindows: Boolean(includeWindows), env, chromeDiscovery }) };
+        reply = { ok: true, data: await listLiveTargets({ includeDesktopWindows: Boolean(includeWindows), env, chromeDiscovery, recent:actions.recent }) };
       } else if (req.method === 'targets.listMaterialized') {
         const includeWindows = req.includeDesktopWindows ?? curSettings.mentionShowDesktopWindows;
-        reply = { ok: true, data: await listMaterializedTargets({ includeDesktopWindows: Boolean(includeWindows), dataDir, env, chromeDiscovery }) };
+        reply = { ok: true, data: await listMaterializedTargets({
+          includeDesktopWindows: Boolean(includeWindows), dataDir, env, chromeDiscovery,
+          settings:curSettings, term:req.term, prefix:req.prefix, recent:actions.recent,
+        }) };
       } else if (req.method === 'targets.connectChrome' && chromeDiscovery) {
         await chromeDiscovery.connect(readChromeCdpEndpoint({ env }));
         reply = { ok: true };
+      } else if (req.method === 'targets.preview') {
+        reply = {ok:true, data:await actions.preview(req.key,req.kind)};
+      } else if (req.method === 'targets.batch') {
+        reply = {ok:true, data:await actions.batch(req.keys)};
+      } else if (req.method === 'targets.remember') {
+        actions.remember(req.keys);
+        reply = {ok:true};
       } else if (req.method === 'targets.materialize') {
         reply = { ok: true, data: materializeTargetFile(req.target, { dataDir }) };
       } else if (req.method === 'settings.get') {
@@ -461,7 +474,9 @@ export function startCdpNativeHost({
       };
     },
     async attachTargetToActiveComposer(target) {
-      const materialized = materializeTargetFile(target, { dataDir });
+      return this.attachReference(materializeTargetFile(target, { dataDir }));
+    },
+    async attachReference(materialized) {
       if (clients.size === 0) {
         return { ok: false, materialized, reason: 'cdp-disconnected' };
       }
