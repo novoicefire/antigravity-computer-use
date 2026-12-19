@@ -377,6 +377,107 @@ test('injected bundle registers Computer Use via dynamicContextCategories withou
   assert.equal(dyn.providers.size, 0);
 });
 
+test('attachMaterializedTarget dispatches native Lexical dynamicContext paste without obfuscated bindings', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cu-lexical-paste-'));
+  try {
+    const tabRef = materializeTargetFile({
+      kind: 'chrome-tab',
+      title: '(21) YouTube',
+      domain: 'www.youtube.com',
+      url: 'https://www.youtube.com/',
+      viewing: true,
+      cdpTargetId: 'ABCDEF1234',
+      faviconUrl: 'data:image/png;base64,' + 'A'.repeat(40000),
+    }, { dataDir: dir });
+    assert.equal(tabRef.dynamicContext.providerLabel, 'tab');
+    assert.equal(tabRef.dynamicContext.itemLabel, '● (21) YouTube');
+    assert.equal(tabRef.dynamicContext.iconUri, 'chrome_product');
+    assert.equal(tabRef.dynamicContext.uri, tabRef.uri);
+
+    const winRef = materializeTargetFile({
+      kind: 'window',
+      title: 'Status',
+      processName: 'Typeless',
+      pid: 21828,
+      window_id: 99,
+    }, { dataDir: dir });
+    assert.equal(winRef.dynamicContext.providerLabel, 'win');
+    assert.equal(winRef.dynamicContext.itemLabel, 'Status');
+    assert.equal(winRef.dynamicContext.iconUri, 'computer');
+
+    let dispatched = null;
+    const fakeRoot = {
+      isConnected: true,
+      focus() {},
+      contains() { return true; },
+      dispatchEvent(evt) {
+        dispatched = evt;
+        evt.defaultPrevented = true;
+        return false;
+      },
+    };
+    const fakeEditor = {
+      _config: { namespace: 'Input' },
+      _editable: true,
+      _rootElement: fakeRoot,
+    };
+    const edEl = { __lexicalEditor: fakeEditor };
+    class FakeDataTransfer {
+      constructor() { this.map = new Map(); }
+      setData(type, val) { this.map.set(type, val); }
+      getData(type) { return this.map.get(type) || ''; }
+    }
+    class FakeClipboardEvent {
+      constructor(type, init) {
+        this.type = type;
+        this.clipboardData = init.clipboardData;
+        this.defaultPrevented = false;
+      }
+    }
+    const context = {
+      document: {
+        body: {},
+        head: { appendChild() {} },
+        getElementById: () => null,
+        querySelector: selector => selector.includes('contenteditable') ? edEl : null,
+        querySelectorAll: () => [],
+        createElement: () => ({ setAttribute() {}, remove() {} }),
+      },
+      DataTransfer: FakeDataTransfer,
+      ClipboardEvent: FakeClipboardEvent,
+      MutationObserver: class { observe() {} disconnect() {} },
+      location: { pathname: '/' },
+      React: { createElement() {} },
+      ReactDOM: { createRoot: () => ({ render() {}, unmount() {} }) },
+      getSelection: () => ({ rangeCount: 1, anchorNode: fakeRoot }),
+      addEventListener() {},
+      removeEventListener() {},
+      clearTimeout() {},
+      requestAnimationFrame() { return 1; },
+    };
+    context.window = context;
+    context.top = context;
+
+    runInNewContext(buildInjectedBundle({ declaredNames: [], settings: DEFAULT_SETTINGS }), context);
+    const result = context.__computerUseNative.attachMaterializedTarget(tabRef);
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, 'native-lexical-paste');
+    assert.equal(dispatched.type, 'paste');
+    assert.equal(dispatched.clipboardData.getData('text/plain'), '');
+    const parsed = JSON.parse(dispatched.clipboardData.getData('application/x-lexical-editor'));
+    assert.equal(parsed.namespace, 'Input');
+    assert.equal(parsed.nodes[0].type, 'contextScopeItemMention');
+    assert.equal(parsed.nodes[0].trigger, '@');
+    const scope = JSON.parse(parsed.nodes[0].data.data);
+    assert.equal(scope.dynamicContext.providerLabel, 'tab');
+    assert.equal(scope.dynamicContext.itemLabel, '● (21) YouTube');
+    assert.equal(scope.dynamicContext.uri, tabRef.uri);
+    context.__computerUseNative.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('sidecar discovers a debug port published after its first startup check', { timeout: 3000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'cu-startup-'));
   let onProbe;

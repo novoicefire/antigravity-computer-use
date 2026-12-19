@@ -175,7 +175,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.5.0)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.5.1)
 ├── assets/                             # 外掛圖示與 README 封面
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
@@ -211,6 +211,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.5.1**：修正從右側面板點擊目標（含批次多選）時，因 Antigravity `2.42.0` 找不到舊閉包符號而退回 `@[Chrome: ...]` 純文字的問題；現改用 Lexical 內建 `application/x-lexical-editor` 貼上機制直接插入原生 `contextScopeItemMention`（`dynamicContext`）膠囊。
 - **v2.5.0** 新增跨分頁與視窗多選、選用式縮圖預覽、我的最愛、別名與多關鍵字搜尋。
 - **v2.4.0**：新增 `@tab:`、`@win:` 篩選入口，可分開更新外掛與驅動（`-Mode plugin | driver | all`），並改善分頁辨識、面板重試及與其他外掛的相容性。同步換上新版外掛圖示和 16:9 README 寬版封面。
 - **v2.3.2**：以全新設計的 2D 美漫貼紙風格 `512×512` 透明 PNG（`assets/logo.png`）取代舊版 `assets/logo.svg`，並同步更新 `plugin.json` 與中英雙語說明書頁首視覺。

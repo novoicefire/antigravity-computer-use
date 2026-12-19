@@ -175,7 +175,7 @@ Prefer adjusting options in **Computer Use → Appearance & Behavior** (hot-relo
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.5.0)
+├── plugin.json                         # Plugin manifest & version (v2.5.1)
 ├── assets/                             # Plugin icon and README cover
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
@@ -199,6 +199,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.5.1**: Fixed right-panel target clicks (and batch selections) falling back to plain `@[Chrome: ...]` text on Antigravity `2.42.0` by inserting native `contextScopeItemMention` (`dynamicContext`) pills directly via Lexical's `application/x-lexical-editor` paste path.
 - **v2.5.0** Adds mixed tab and window selection, opt-in thumbnails, favorites, aliases and multi-term search.
 - **v2.4.0**: Adds `@tab:` and `@win:` filters, separates plugin and driver updates (`-Mode plugin | driver | all`), and improves tab matching, panel recovery, and coexistence with other plugins. Includes a new icon and 16:9 README hero banner.
 - **v2.3.2**: Replaced legacy `assets/logo.svg` with a custom 2D pop-art comic-sticker `512×512` transparent PNG (`assets/logo.png`) across `plugin.json` and the bilingual READMEs.

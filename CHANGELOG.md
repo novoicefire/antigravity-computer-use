@@ -3,6 +3,22 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.5.1] - 2026-12-20
+
+### 修正
+
+- 修正從右側 **Computer Use** 面板點擊目標（含批次多選）時，因 Antigravity `2.42.0` 閉包移除 `attachFile` / `insertNodes` / `ContextScopeItemSchema` 符號而退回複製 `@[Chrome: ... | ...]` 純文字的問題。
+  - `materializeTargetFile()` 與 `materializeBatch()` 新增結構化 `dynamicContext` 中繼資料（含 `providerLabel`、`itemValue`、`itemLabel`、`uri`、`description` 與經 32 KB 上限防護的 `iconUri`）。
+  - `attachMaterializedTarget()` 改為優先透過 Antigravity 內建的 `application/x-lexical-editor` 剪貼簿貼上機制，將原生 `contextScopeItemMention` 膠囊節點直接插入 Lexical 輸入框（不再依賴混淆符號），並將 `text/plain` 留空以免誤退回純文字。
+  - 補齊 `attachMaterializedTarget` 與 `dynamicContext` 產生邏輯的單元測試。
+
+### Fixed
+
+- Fixed clicking a target (or batch selection) from the right-hand **Computer Use** panel falling back to plain `@[Chrome: ... | ...]` text on Antigravity `2.42.0` when obfuscated `attachFile` / `insertNodes` / `ContextScopeItemSchema` bindings are unavailable.
+  - Added structured `dynamicContext` metadata (`providerLabel`, `itemValue`, `itemLabel`, `uri`, `description`, and size-capped `iconUri`) to `materializeTargetFile()` and `materializeBatch()`.
+  - Updated `attachMaterializedTarget()` to insert a native `contextScopeItemMention` pill directly via Lexical's built-in `application/x-lexical-editor` paste path (leaving `text/plain` empty to prevent plain-text fallback), keeping legacy bindings as fallback.
+  - Added unit tests covering `dynamicContext` metadata generation and native Lexical mention paste payloads.
+
 ## [2.5.0] - 2026-12-14
 
 ### 即時目標

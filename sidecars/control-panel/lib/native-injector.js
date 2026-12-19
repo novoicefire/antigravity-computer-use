@@ -243,11 +243,108 @@
     return null;
   }
 
+  function findActiveLexicalEditor(preferredEl = null) {
+    const fromCtx = findActiveComposer(preferredEl)?.editor;
+    if (fromCtx) return fromCtx;
+    const selectors = [
+      '[data-testid="conversation-view"] [contenteditable="true"][data-lexical-editor="true"]',
+      '[data-testid="agent-input-box"] [contenteditable="true"][data-lexical-editor="true"]',
+      '[data-testid="conversation-view"] [contenteditable="true"]',
+      '[data-testid="agent-input-box"] [contenteditable="true"]',
+      '[contenteditable="true"][data-lexical-editor="true"]',
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el?.__lexicalEditor) return el.__lexicalEditor;
+    }
+    return null;
+  }
+
+  function buildLexicalMentionPayload(editor, materialized) {
+    const namespace = editor?._config?.namespace;
+    const uri = materialized?.uri;
+    if (!namespace || !uri) return null;
+    const dc = materialized?.dynamicContext;
+    const scopeItem = (dc && typeof dc === 'object' && dc.itemLabel)
+      ? {
+          dynamicContext: {
+            providerLabel: String(dc.providerLabel || 'cu'),
+            itemValue: String(dc.itemValue || uri),
+            itemLabel: String(dc.itemLabel),
+            uri: String(dc.uri || uri),
+            iconUri: String(dc.iconUri || 'computer'),
+            description: String(dc.description || ''),
+          },
+        }
+      : {
+          file: {
+            absoluteUri: String(uri),
+          },
+        };
+    return {
+      namespace,
+      nodes: [
+        {
+          trigger: '@',
+          value: 'contextScopeItemMention',
+          data: { data: JSON.stringify(scopeItem) },
+          type: 'contextScopeItemMention',
+          version: 1,
+        },
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: ' ',
+          type: 'text',
+          version: 1,
+        },
+      ],
+    };
+  }
+
+  function insertMentionViaLexicalPaste(editor, materialized) {
+    const root = editor?._rootElement;
+    if (!root?.isConnected || editor._editable === false) return false;
+    if (typeof DataTransfer !== 'function' || typeof ClipboardEvent !== 'function') return false;
+    const payload = buildLexicalMentionPayload(editor, materialized);
+    if (!payload) return false;
+    const dt = new DataTransfer();
+    dt.setData('application/x-lexical-editor', JSON.stringify(payload));
+    // Leave text/plain empty so paste handlers cannot fall back to raw @[Chrome: ...] text.
+    dt.setData('text/plain', '');
+    root.focus?.({ preventScroll: true });
+    // Ensure a selection exists inside the editor before dispatching paste.
+    try {
+      const sel = window.getSelection?.();
+      if (sel && (!sel.rangeCount || !root.contains(sel.anchorNode))) {
+        const range = document.createRange();
+        range.selectNodeContents(root);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    } catch {}
+    const event = new ClipboardEvent('paste', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: dt,
+    });
+    root.dispatchEvent(event);
+    // Lexical commits paste updates asynchronously, so defaultPrevented confirms acceptance.
+    return Boolean(event.defaultPrevented);
+  }
+
   function attachMaterializedTarget(materialized) {
-    const target = findActiveComposer();
-    const editor = target?.editor;
+    const editor = findActiveLexicalEditor();
     const uri = materialized?.uri;
     if (editor && uri) {
+      try {
+        if (insertMentionViaLexicalPaste(editor, materialized)) {
+          return { ok: true, mode: 'native-lexical-paste' };
+        }
+      } catch {}
       try {
         if (typeof B.attachFile === 'function') {
           B.attachFile(editor, uri);
