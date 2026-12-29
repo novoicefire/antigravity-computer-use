@@ -142,6 +142,8 @@ if os.name == "nt":
         wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
     ]
     user32.CreateWindowExW.restype = wintypes.HWND
+    user32.DestroyWindow.argtypes = [wintypes.HWND]
+    user32.DestroyWindow.restype = wintypes.BOOL
     user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     user32.GetWindow.restype = wintypes.HWND
     user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -186,29 +188,44 @@ if os.name == "nt":
 # ---------------------------------------------------------------------------
 # Tab-Aware Z-Order Virtual Cursor Overlay (for CDP Rescue & chrome-devtools)
 # ---------------------------------------------------------------------------
+class _ProxyCursorSlot:
+    """單一 session 的代理虛擬游標圖層狀態與 GDI DIB 快取。"""
+
+    def __init__(self, session_name: str) -> None:
+        self.session_name: str = session_name
+        self.target_hwnd: int = 0
+        self.expected_tab_title: str = ""
+        self.screen_x: int = 0
+        self.screen_y: int = 0
+        self.from_x: int = 0
+        self.from_y: int = 0
+        self.last_ts: float = 0.0
+        self.dpi_scale: float = 1.0
+        self.color_rgb: tuple[int, int, int] = (0x4C, 0xCC, 0xE0)
+        self.released: bool = False
+        # 以下欄位僅由 UI 執行緒讀寫
+        self.cached_key: tuple[tuple[int, int, int], int] = ((0, 0, 0), 0)
+        self.box_size: int = BASE_CURSOR_BOX_SIZE
+        self.hotspot_offset: int = 12
+        self.cursor_hwnd: int = 0
+        self.dib_hdc = None
+        self.dib_bmp = None
+        self.dib_old = None
+        self.dib_bits = ctypes.c_void_p()
+
+
 class ProxyVirtualCursorOverlay:
-    """當使用 CDP 救援或 chrome-devtools 時，在目標視窗同圖層繪製分頁感知的同色虛擬游標與點擊漣漪。"""
+    """當使用 CDP 救援或 chrome-devtools 時，在目標視窗同圖層繪製 per-session 分頁感知的同色虛擬游標與點擊漣漪。"""
+
+    MAX_SLOTS = 8
+    SLOT_EVICT_IDLE_SEC = 60.0
 
     def __init__(self, title_matcher: Callable[[str, str], int]) -> None:
         self._title_matcher = title_matcher
         self._lock = threading.Lock()
-        self._target_hwnd: int = 0
-        self._expected_tab_title: str = ""
-        self._screen_x: int = 0
-        self._screen_y: int = 0
-        self._from_x: int = 0
-        self._from_y: int = 0
-        self._last_ts: float = 0.0
-        self._dpi_scale: float = 1.0
-        self._color_rgb: tuple[int, int, int] = (0x4C, 0xCC, 0xE0)
-        self._cached_key: tuple[tuple[int, int, int], int] = ((0, 0, 0), 0)
-        self._box_size: int = BASE_CURSOR_BOX_SIZE
-        self._hotspot_offset: int = 12
-        self._cursor_hwnd: int = 0
-        self._dib_hdc = None
-        self._dib_bmp = None
-        self._dib_old = None
-        self._dib_bits = ctypes.c_void_p()
+        self._slots: dict[str, _ProxyCursorSlot] = {}
+        self._host_hwnd: int = 0
+        self._hinst = None
         self._running = os.name == "nt"
         if self._running:
             self._thread = threading.Thread(target=self._ui_thread, daemon=True)
@@ -222,6 +239,7 @@ class ProxyVirtualCursorOverlay:
         viewport_y: float | None = None,
         expected_tab_title: str = "",
         is_browser: bool = True,
+        session_name: str = "agy-cursor",
     ) -> None:
         if not self._running or not hwnd or hwnd <= 0:
             return
@@ -253,22 +271,39 @@ class ProxyVirtualCursorOverlay:
 
         sx = max(wx + 12, min(wx + ww - 12, sx))
         sy = max(wy + 12, min(wy + wh - 12, sy))
+        sess = str(session_name or "").strip() or "agy-cursor"
 
         with self._lock:
             now = time.monotonic()
-            if self._target_hwnd == hwnd and (now - self._last_ts) < 3.0 and self._screen_x > 0:
-                self._from_x = self._screen_x
-                self._from_y = self._screen_y
+            slot = self._slots.get(sess)
+            if slot is None:
+                if len(self._slots) >= self.MAX_SLOTS:
+                    oldest = min(self._slots.values(), key=lambda s: s.last_ts)
+                    oldest.released = True
+                slot = _ProxyCursorSlot(sess)
+                self._slots[sess] = slot
+            slot.released = False
+            if slot.target_hwnd == hwnd and (now - slot.last_ts) < 3.0 and slot.screen_x > 0:
+                slot.from_x = slot.screen_x
+                slot.from_y = slot.screen_y
             else:
-                self._from_x = max(wx + 20, sx - int(36 * dpi_scale))
-                self._from_y = max(wy + 20, sy - int(28 * dpi_scale))
-            self._target_hwnd = hwnd
-            self._expected_tab_title = clean_expected
-            self._screen_x = sx
-            self._screen_y = sy
-            self._dpi_scale = dpi_scale
-            self._color_rgb = rgb
-            self._last_ts = now
+                slot.from_x = max(wx + 20, sx - int(36 * dpi_scale))
+                slot.from_y = max(wy + 20, sy - int(28 * dpi_scale))
+            slot.target_hwnd = hwnd
+            slot.expected_tab_title = clean_expected
+            slot.screen_x = sx
+            slot.screen_y = sy
+            slot.dpi_scale = dpi_scale
+            slot.color_rgb = rgb
+            slot.last_ts = now
+
+    def release_session(self, session_name: str | None) -> None:
+        sess = str(session_name or "").strip() or "agy-cursor"
+        with self._lock:
+            slot = self._slots.get(sess)
+            if slot is not None:
+                slot.target_hwnd = 0
+                slot.released = True
 
     def shutdown(self) -> None:
         self._running = False
@@ -298,16 +333,18 @@ class ProxyVirtualCursorOverlay:
         live = buf.value if n > 0 else ""
         return self._title_matcher(live, exp_title) > 0
 
-    def _ensure_cursor_dib(self, rgb: tuple[int, int, int], dpi_scale: float) -> None:
+    def _ensure_slot_cursor_dib(
+        self, slot: _ProxyCursorSlot, rgb: tuple[int, int, int], dpi_scale: float
+    ) -> None:
         size = max(BASE_CURSOR_BOX_SIZE, int(round(BASE_CURSOR_BOX_SIZE * dpi_scale)))
         key = (rgb, size)
-        if self._cached_key == key and self._dib_hdc and self._dib_bits:
+        if slot.cached_key == key and slot.dib_hdc and slot.dib_bits:
             return
-        self._free_dib()
-        self._box_size = size
-        self._hotspot_offset = int(round(12.0 * dpi_scale))
+        self._free_slot_dib(slot)
+        slot.box_size = size
+        slot.hotspot_offset = int(round(12.0 * dpi_scale))
         screen_dc = user32.GetDC(None)
-        self._dib_hdc = gdi32.CreateCompatibleDC(screen_dc)
+        slot.dib_hdc = gdi32.CreateCompatibleDC(screen_dc)
         user32.ReleaseDC(None, screen_dc)
 
         bmi = BITMAPINFO()
@@ -319,18 +356,18 @@ class ProxyVirtualCursorOverlay:
         bmi.bmiHeader.biCompression = DIB_RGB_COLORS
 
         bits = ctypes.c_void_p()
-        self._dib_bmp = gdi32.CreateDIBSection(
-            self._dib_hdc, ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits), None, 0
+        slot.dib_bmp = gdi32.CreateDIBSection(
+            slot.dib_hdc, ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits), None, 0
         )
-        self._dib_old = gdi32.SelectObject(self._dib_hdc, self._dib_bmp)
-        self._dib_bits = bits
-        self._cached_key = key
+        slot.dib_old = gdi32.SelectObject(slot.dib_hdc, slot.dib_bmp)
+        slot.dib_bits = bits
+        slot.cached_key = key
 
         # 繪製 DPI 自適應的高對比同色游標箭頭 + 柔和霓虹光暈圓環
         raw = bytearray(size * size * 4)
         nr, ng, nb = rgb
-        tip_x = float(self._hotspot_offset)
-        tip_y = float(self._hotspot_offset)
+        tip_x = float(slot.hotspot_offset)
+        tip_y = float(slot.hotspot_offset)
 
         def _put_px(px: int, py: int, r: int, g: int, b: int, a: int) -> None:
             if 0 <= px < size and 0 <= py < size and a > 0:
@@ -379,26 +416,59 @@ class ProxyVirtualCursorOverlay:
                         _put_px(x, y, 255, 255, 255, 240)
 
         c_buf = (ctypes.c_char * len(raw)).from_buffer(raw)
-        ctypes.memmove(self._dib_bits, ctypes.addressof(c_buf), len(raw))
+        ctypes.memmove(slot.dib_bits, ctypes.addressof(c_buf), len(raw))
 
-    def _free_dib(self) -> None:
-        if self._dib_hdc:
-            if self._dib_old:
-                gdi32.SelectObject(self._dib_hdc, self._dib_old)
-                self._dib_old = None
-            if self._dib_bmp:
-                gdi32.DeleteObject(self._dib_bmp)
-                self._dib_bmp = None
-            gdi32.DeleteDC(self._dib_hdc)
-            self._dib_hdc = None
-        self._dib_bits = ctypes.c_void_p()
-        self._cached_key = ((0, 0, 0), 0)
+    @staticmethod
+    def _free_slot_dib(slot: _ProxyCursorSlot) -> None:
+        if slot.dib_hdc:
+            if slot.dib_old:
+                gdi32.SelectObject(slot.dib_hdc, slot.dib_old)
+                slot.dib_old = None
+            if slot.dib_bmp:
+                gdi32.DeleteObject(slot.dib_bmp)
+                slot.dib_bmp = None
+            gdi32.DeleteDC(slot.dib_hdc)
+            slot.dib_hdc = None
+        slot.dib_bits = ctypes.c_void_p()
+        slot.cached_key = ((0, 0, 0), 0)
 
-    def _pin_above_target(self, target_hwnd: int) -> None:
-        if not self._cursor_hwnd or not user32.IsWindow(wintypes.HWND(target_hwnd)):
+    def _ensure_slot_window(self, slot: _ProxyCursorSlot) -> int:
+        if slot.cursor_hwnd and user32.IsWindow(wintypes.HWND(slot.cursor_hwnd)):
+            return slot.cursor_hwnd
+        ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+        title = f"Cua.ProxyCursorOverlay.{slot.session_name}"
+        hwnd = user32.CreateWindowExW(
+            ex_style,
+            "Cua.ProxyCursorOverlay",
+            title,
+            WS_POPUP,
+            0, 0, BASE_CURSOR_BOX_SIZE, BASE_CURSOR_BOX_SIZE,
+            None, None, self._hinst, None,
+        )
+        slot.cursor_hwnd = int(hwnd) if hwnd else 0
+        if slot.cursor_hwnd and EXCLUDE_OVERLAY_FROM_CAPTURE:
+            try:
+                user32.SetWindowDisplayAffinity(wintypes.HWND(slot.cursor_hwnd), WDA_EXCLUDEFROMCAPTURE)
+            except Exception:
+                pass
+        return slot.cursor_hwnd
+
+    def _destroy_slot_resources(self, slot: _ProxyCursorSlot) -> None:
+        self._free_slot_dib(slot)
+        if slot.cursor_hwnd:
+            if user32.IsWindow(wintypes.HWND(slot.cursor_hwnd)):
+                try:
+                    user32.DestroyWindow(wintypes.HWND(slot.cursor_hwnd))
+                except Exception:
+                    pass
+            slot.cursor_hwnd = 0
+
+    @staticmethod
+    def _pin_above_target(cursor_hwnd: int, target_hwnd: int, all_cursor_hwnds: set[int]) -> None:
+        if not cursor_hwnd or not user32.IsWindow(wintypes.HWND(target_hwnd)):
             return
         prev_hwnd = user32.GetWindow(wintypes.HWND(target_hwnd), GW_HWNDPREV)
-        while prev_hwnd and int(prev_hwnd) == self._cursor_hwnd:
+        while prev_hwnd and int(prev_hwnd) in all_cursor_hwnds:
             prev_hwnd = user32.GetWindow(wintypes.HWND(prev_hwnd), GW_HWNDPREV)
 
         target_ex = user32.GetWindowLongW(wintypes.HWND(target_hwnd), GWL_EXSTYLE)
@@ -410,82 +480,108 @@ class ProxyVirtualCursorOverlay:
                 insert_after = wintypes.HWND(int(prev_hwnd))
 
         if not target_topmost:
-            cur_ex = user32.GetWindowLongW(wintypes.HWND(self._cursor_hwnd), GWL_EXSTYLE)
+            cur_ex = user32.GetWindowLongW(wintypes.HWND(cursor_hwnd), GWL_EXSTYLE)
             if cur_ex & WS_EX_TOPMOST:
                 user32.SetWindowPos(
-                    wintypes.HWND(self._cursor_hwnd),
+                    wintypes.HWND(cursor_hwnd),
                     HWND_NOTOPMOST,
                     0, 0, 0, 0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
                 )
 
         user32.SetWindowPos(
-            wintypes.HWND(self._cursor_hwnd),
+            wintypes.HWND(cursor_hwnd),
             insert_after,
             0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
         )
 
     def _tick(self) -> None:
+        now = time.monotonic()
         with self._lock:
-            target = self._target_hwnd
-            exp_title = self._expected_tab_title
-            tx, ty = self._screen_x, self._screen_y
-            fx, fy = self._from_x, self._from_y
-            last_ts = self._last_ts
-            dpi_scale = self._dpi_scale
-            rgb = self._color_rgb
+            slots_snapshot = list(self._slots.items())
 
-        if not target or not self._cursor_hwnd:
-            return
+        all_cursor_hwnds = {s.cursor_hwnd for _k, s in slots_snapshot if s.cursor_hwnd}
+        evict_keys: list[str] = []
 
-        elapsed = time.monotonic() - last_ts
-        if (
-            elapsed > (CURSOR_HOLD_SEC + CURSOR_FADE_SEC)
-            or not user32.IsWindow(wintypes.HWND(target))
-            or not user32.IsWindowVisible(wintypes.HWND(target))
-            or user32.IsIconic(wintypes.HWND(target))
-            or not self._is_tab_visible(target, exp_title)
-        ):
-            if user32.IsWindowVisible(wintypes.HWND(self._cursor_hwnd)):
-                user32.ShowWindow(wintypes.HWND(self._cursor_hwnd), 0)
-            return
+        for sess, slot in slots_snapshot:
+            with self._lock:
+                released = slot.released
+                target = slot.target_hwnd
+                exp_title = slot.expected_tab_title
+                tx, ty = slot.screen_x, slot.screen_y
+                fx, fy = slot.from_x, slot.from_y
+                last_ts = slot.last_ts
+                dpi_scale = slot.dpi_scale
+                rgb = slot.color_rgb
 
-        self._ensure_cursor_dib(rgb, dpi_scale)
+            if released:
+                self._destroy_slot_resources(slot)
+                evict_keys.append(sess)
+                continue
 
-        # 0.16s ease-out 平滑移動過渡
-        t_move = min(1.0, elapsed / 0.16)
-        ease = 1.0 - (1.0 - t_move) ** 3
-        cx = int(fx + (tx - fx) * ease) - self._hotspot_offset
-        cy = int(fy + (ty - fy) * ease) - self._hotspot_offset
+            elapsed = now - last_ts
+            if (
+                not target
+                or elapsed > (CURSOR_HOLD_SEC + CURSOR_FADE_SEC)
+                or not user32.IsWindow(wintypes.HWND(target))
+                or not user32.IsWindowVisible(wintypes.HWND(target))
+                or user32.IsIconic(wintypes.HWND(target))
+                or not self._is_tab_visible(target, exp_title)
+            ):
+                if slot.cursor_hwnd and user32.IsWindowVisible(wintypes.HWND(slot.cursor_hwnd)):
+                    user32.ShowWindow(wintypes.HWND(slot.cursor_hwnd), 0)
+                if elapsed >= self.SLOT_EVICT_IDLE_SEC:
+                    self._destroy_slot_resources(slot)
+                    evict_keys.append(sess)
+                continue
 
-        if elapsed <= CURSOR_HOLD_SEC:
-            alpha = 255
-        else:
-            alpha = max(0, min(255, int(255 * (1.0 - (elapsed - CURSOR_HOLD_SEC) / CURSOR_FADE_SEC))))
+            cursor_hwnd = self._ensure_slot_window(slot)
+            if not cursor_hwnd:
+                continue
+            all_cursor_hwnds.add(cursor_hwnd)
+            self._ensure_slot_cursor_dib(slot, rgb, dpi_scale)
 
-        pt_dst = POINT(cx, cy)
-        sz = SIZE(self._box_size, self._box_size)
-        pt_src = POINT(0, 0)
-        blend = BLENDFUNCTION(AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA)
+            # 0.16s ease-out 平滑移動過渡
+            t_move = min(1.0, elapsed / 0.16)
+            ease = 1.0 - (1.0 - t_move) ** 3
+            cx = int(fx + (tx - fx) * ease) - slot.hotspot_offset
+            cy = int(fy + (ty - fy) * ease) - slot.hotspot_offset
 
-        screen_dc = user32.GetDC(None)
-        user32.UpdateLayeredWindow(
-            wintypes.HWND(self._cursor_hwnd),
-            screen_dc,
-            ctypes.byref(pt_dst),
-            ctypes.byref(sz),
-            self._dib_hdc,
-            ctypes.byref(pt_src),
-            0,
-            ctypes.byref(blend),
-            ULW_ALPHA,
-        )
-        user32.ReleaseDC(None, screen_dc)
+            if elapsed <= CURSOR_HOLD_SEC:
+                alpha = 255
+            else:
+                alpha = max(0, min(255, int(255 * (1.0 - (elapsed - CURSOR_HOLD_SEC) / CURSOR_FADE_SEC))))
 
-        if not user32.IsWindowVisible(wintypes.HWND(self._cursor_hwnd)):
-            user32.ShowWindow(wintypes.HWND(self._cursor_hwnd), 4)
-        self._pin_above_target(target)
+            pt_dst = POINT(cx, cy)
+            sz = SIZE(slot.box_size, slot.box_size)
+            pt_src = POINT(0, 0)
+            blend = BLENDFUNCTION(AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA)
+
+            screen_dc = user32.GetDC(None)
+            user32.UpdateLayeredWindow(
+                wintypes.HWND(cursor_hwnd),
+                screen_dc,
+                ctypes.byref(pt_dst),
+                ctypes.byref(sz),
+                slot.dib_hdc,
+                ctypes.byref(pt_src),
+                0,
+                ctypes.byref(blend),
+                ULW_ALPHA,
+            )
+            user32.ReleaseDC(None, screen_dc)
+
+            if not user32.IsWindowVisible(wintypes.HWND(cursor_hwnd)):
+                user32.ShowWindow(wintypes.HWND(cursor_hwnd), 4)
+            self._pin_above_target(cursor_hwnd, target, all_cursor_hwnds)
+
+        if evict_keys:
+            with self._lock:
+                for k in evict_keys:
+                    s = self._slots.get(k)
+                    if s is not None and (s.released or (now - s.last_ts) >= self.SLOT_EVICT_IDLE_SEC):
+                        self._slots.pop(k, None)
 
     def _ui_thread(self) -> None:
         try:
@@ -493,7 +589,7 @@ class ProxyVirtualCursorOverlay:
         except Exception:
             pass
 
-        def _wnd_proc(hwnd, msg, wparam, lparam):
+        def _host_wnd_proc(hwnd, msg, wparam, lparam):
             if msg == WM_TIMER:
                 try:
                     self._tick()
@@ -505,39 +601,48 @@ class ProxyVirtualCursorOverlay:
                 return 0
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-        self._wnd_proc_ref = WNDPROC(_wnd_proc)
-        hinst = kernel32.GetModuleHandleW(None)
-        cls_name = "Cua.ProxyCursorOverlay"
+        def _cursor_wnd_proc(hwnd, msg, wparam, lparam):
+            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        self._host_wnd_proc_ref = WNDPROC(_host_wnd_proc)
+        self._cursor_wnd_proc_ref = WNDPROC(_cursor_wnd_proc)
+        self._hinst = kernel32.GetModuleHandleW(None)
+
+        wc_host = WNDCLASSEXW()
+        wc_host.cbSize = ctypes.sizeof(WNDCLASSEXW)
+        wc_host.lpfnWndProc = self._host_wnd_proc_ref
+        wc_host.hInstance = self._hinst
+        wc_host.lpszClassName = "Cua.ProxyCursorHost"
+        user32.RegisterClassExW(ctypes.byref(wc_host))
+
         wc = WNDCLASSEXW()
         wc.cbSize = ctypes.sizeof(WNDCLASSEXW)
-        wc.lpfnWndProc = self._wnd_proc_ref
-        wc.hInstance = hinst
-        wc.lpszClassName = cls_name
+        wc.lpfnWndProc = self._cursor_wnd_proc_ref
+        wc.hInstance = self._hinst
+        wc.lpszClassName = "Cua.ProxyCursorOverlay"
         user32.RegisterClassExW(ctypes.byref(wc))
 
-        ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-        hwnd = user32.CreateWindowExW(
-            ex_style,
-            cls_name,
-            cls_name,
+        host = user32.CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            "Cua.ProxyCursorHost",
+            "Cua.ProxyCursorHost",
             WS_POPUP,
-            0, 0, BASE_CURSOR_BOX_SIZE, BASE_CURSOR_BOX_SIZE,
-            None, None, hinst, None,
+            0, 0, 1, 1,
+            None, None, self._hinst, None,
         )
-        self._cursor_hwnd = int(hwnd) if hwnd else 0
-        if self._cursor_hwnd:
-            if EXCLUDE_OVERLAY_FROM_CAPTURE:
-                try:
-                    user32.SetWindowDisplayAffinity(wintypes.HWND(self._cursor_hwnd), WDA_EXCLUDEFROMCAPTURE)
-                except Exception:
-                    pass
-            user32.SetTimer(wintypes.HWND(self._cursor_hwnd), 1, 16, None)
+        self._host_hwnd = int(host) if host else 0
+        if self._host_hwnd:
+            user32.SetTimer(wintypes.HWND(self._host_hwnd), 1, 16, None)
 
         msg = wintypes.MSG()
         while self._running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
-        self._free_dib()
+
+        with self._lock:
+            all_slots = list(self._slots.values())
+        for slot in all_slots:
+            self._destroy_slot_resources(slot)
 
 
 # ---------------------------------------------------------------------------

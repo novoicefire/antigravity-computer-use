@@ -34,6 +34,14 @@ if _BIN_DIR not in sys.path:
     sys.path.insert(0, _BIN_DIR)
 
 from cua_cdp_rescue import CdpHeuristicRescueManager, ProxyVirtualCursorOverlay
+from cua_multi_session_overlay import (
+    DEFAULT_SESSION_NAME,
+    IGNORED_CURSOR_SESSIONS,
+    MultiSessionGlowManager,
+    TargetConcurrencyGate,
+    normalize_session_name,
+    should_show_session_badge,
+)
 
 # ---------------------------------------------------------------------------
 # Win32 / DWM / Job Object Constants & Structures
@@ -847,613 +855,21 @@ def bind_process_to_kill_on_close_job(proc_handle: int) -> wintypes.HANDLE | Non
 
 
 # ---------------------------------------------------------------------------
-# 目標視窗圓角螢光外框與 Tab-Aware / Z-Order 圖層同步管理器
+# 目標視窗圓角螢光外框與 Tab-Aware / Z-Order 圖層同步管理器（Per-Session 多工作階段委派介面）
 # ---------------------------------------------------------------------------
-class WindowGlowOverlay:
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._target_hwnd: int = 0
-        self._expected_tab_title: str = ""
-        self._is_browser_target: bool = False
-        self._guard_browser_hwnd: int = 0
-        self._guard_browser_tab_title: str = ""
-        self._hold_sec: float = IDLE_HOLD_SEC
-        self._last_active_ts: float = 0.0
-        self._trigger_ts: float = 0.0
-        self._seen_in_foreground: bool = False
-        self._prev_dwm_hwnd: int = 0
-        self._dwm_colored_hwnd: int = 0
-        self._glow_hwnd: int = 0
-        self._color_rgb: tuple[int, int, int] = resolve_cua_cursor_color("agy-cursor")
-        self._last_exclude_capture: bool = is_exclude_from_capture()
-        self._last_preview_poll_mono: float = 0.0
-        self._last_cache_key: tuple[int, int, tuple[int, int, int], int] = (0, 0, (0, 0, 0), 96)
-        self._dib_hdc = None
-        self._dib_bmp = None
-        self._dib_old = None
-        self._dib_bits = ctypes.c_void_p()
-        self._running = True
-        self._thread = threading.Thread(target=self._ui_thread, daemon=True)
-        self._thread.start()
+class WindowGlowOverlay(MultiSessionGlowManager):
+    """向下相容外觀層：將多 AI 工作階段光暈、DWM 邊框仲裁與游標 Z-Order 委派至 MultiSessionGlowManager。"""
 
-    def highlight_window(
-        self,
-        hwnd: int,
-        session_name: str | None = "agy-cursor",
-        expected_tab_title: str = "",
-        is_navigation: bool = False,
-        is_browser: bool = False,
-    ) -> None:
-        if not hwnd or hwnd <= 0:
-            return
-        if not is_glow_enabled():
-            with self._lock:
-                self._target_hwnd = 0
-                if self._dwm_colored_hwnd:
-                    self._restore_dwm_border(self._dwm_colored_hwnd)
-                    self._dwm_colored_hwnd = 0
-            if self._glow_hwnd:
-                user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
-            return
-        clean_expected = expected_tab_title.strip()
-        # 安全鐵律：若為瀏覽器分頁操作卻拿不到分頁標題，絕不可退化為「全視窗無差別顯示」，避免外框／游標洩漏到新分頁！
-        if is_browser and not clean_expected:
-            self._hide_cursor_overlays_for_unselected_tab()
-            return
-        rgb = resolve_cua_cursor_color(session_name)
-        was_matching = True
-        if clean_expected and user32.IsWindow(wintypes.HWND(hwnd)):
-            was_matching = self._is_expected_tab_active(hwnd, clean_expected)
-        with self._lock:
-            if not user32.IsWindow(wintypes.HWND(hwnd)):
-                return
-            if self._prev_dwm_hwnd and self._prev_dwm_hwnd != hwnd:
-                self._restore_dwm_border(self._prev_dwm_hwnd)
-                self._dwm_colored_hwnd = 0
-            self._target_hwnd = hwnd
-            self._expected_tab_title = clean_expected
-            self._is_browser_target = bool(is_browser or clean_expected)
-            if clean_expected:
-                self._guard_browser_hwnd = hwnd
-                self._guard_browser_tab_title = clean_expected
-            elif not is_browser and hwnd != self._guard_browser_hwnd:
-                # 切換至一般桌面原生視窗（如 LINE / Notepad）時解除舊瀏覽器守衛，避免誤隱藏原生視窗虛擬游標
-                self._guard_browser_hwnd = 0
-                self._guard_browser_tab_title = ""
-            live_hold = get_glow_hold_sec()
-            self._hold_sec = max(live_hold, 9.0) if self._expected_tab_title else live_hold
-            self._color_rgb = rgb
-            now_m = time.monotonic()
-            self._last_active_ts = now_m
-            self._trigger_ts = now_m
-            fg = int(user32.GetForegroundWindow() or 0)
-            self._seen_in_foreground = (fg == hwnd) and was_matching
-            self._prev_dwm_hwnd = hwnd
-
-    def update_expected_tab_title(self, hwnd: int, new_tab_title: str) -> None:
-        """僅由明確屬於該 tab_id 的 CDP/MCP 回傳更新預期標題（絕不盲目複製使用者手動切換之視窗標題）。"""
-        clean = new_tab_title.strip()
-        if not clean or hwnd <= 0:
-            return
-        with self._lock:
-            if self._target_hwnd == hwnd and self._is_browser_target:
-                self._expected_tab_title = clean
-            if self._guard_browser_hwnd == hwnd:
-                self._guard_browser_tab_title = clean
-
-    def shutdown(self) -> None:
-        self._running = False
-        with self._lock:
-            if self._prev_dwm_hwnd:
-                self._restore_dwm_border(self._prev_dwm_hwnd)
-                self._prev_dwm_hwnd = 0
-                self._dwm_colored_hwnd = 0
-
-    @staticmethod
-    def _get_window_title(hwnd: int) -> str:
-        buf = ctypes.create_unicode_buffer(512)
-        n = user32.GetWindowTextW(wintypes.HWND(hwnd), buf, 512)
-        return buf.value if n > 0 else ""
-
-    @classmethod
-    def _is_expected_tab_active(cls, hwnd: int, expected_tab_title: str) -> bool:
-        """比對目前 Chrome 視窗標題是否與 AI 正在操作的分頁標題一致。"""
-        if not expected_tab_title:
-            return True
-        live_title = cls._get_window_title(hwnd)
-        return titles_match_browser_tab(live_title, expected_tab_title) > 0
-
-    @staticmethod
-    def _set_dwm_border(hwnd: int, colorref: int) -> None:
-        try:
-            val = ctypes.c_uint32(colorref)
-            dwmapi.DwmSetWindowAttribute(
-                wintypes.HWND(hwnd),
-                DWMWA_BORDER_COLOR,
-                ctypes.byref(val),
-                ctypes.sizeof(val),
-            )
-        except Exception:
-            pass
-
-    def _restore_dwm_border(self, hwnd: int) -> None:
-        if user32.IsWindow(wintypes.HWND(hwnd)):
-            self._set_dwm_border(hwnd, DWMWA_COLOR_DEFAULT)
-
-    @staticmethod
-    def _get_target_bounds(hwnd: int) -> tuple[int, int, int, int] | None:
-        rect = RECT()
-        hr = dwmapi.DwmGetWindowAttribute(
-            wintypes.HWND(hwnd),
-            DWMWA_EXTENDED_FRAME_BOUNDS,
-            ctypes.byref(rect),
-            ctypes.sizeof(rect),
+    def __init__(self, *, start_ui_thread: bool = True) -> None:
+        super().__init__(
+            is_glow_enabled=is_glow_enabled,
+            is_exclude_from_capture=is_exclude_from_capture,
+            get_glow_hold_sec=get_glow_hold_sec,
+            consume_glow_preview_signal=consume_glow_preview_signal,
+            resolve_cursor_color=resolve_cua_cursor_color,
+            titles_match_browser_tab=titles_match_browser_tab,
+            start_ui_thread=start_ui_thread,
         )
-        if hr != 0:
-            if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
-                return None
-        w = rect.right - rect.left
-        h = rect.bottom - rect.top
-        if w <= 10 or h <= 10:
-            return None
-        return (rect.left, rect.top, w, h)
-
-    def _find_cua_cursor_overlays(self) -> list[int]:
-        found: list[int] = []
-        for cls_name in ("Cua.AgentCursorOverlay", "Cua.ProxyCursorOverlay"):
-            curr = user32.FindWindowExW(None, None, cls_name, None)
-            while curr:
-                found.append(int(curr))
-                curr = user32.FindWindowExW(None, wintypes.HWND(curr), cls_name, None)
-        return found
-
-    def _hide_cursor_overlays_for_unselected_tab(self) -> None:
-        """當使用者切去同個 Chrome 視窗的別的分頁時，瞬間隱藏殘留的虛擬游標避免干擾。"""
-        for chwnd in self._find_cua_cursor_overlays():
-            if user32.IsWindowVisible(wintypes.HWND(chwnd)):
-                user32.ShowWindow(wintypes.HWND(chwnd), 0)
-
-    def _pin_z_order_above_target(self, target_hwnd: int) -> None:
-        """將螢光外框與 cua-driver 虛擬游標嚴格釘在 target_hwnd 的正上方一層 (並壓在前景視窗底下)。"""
-        if not self._glow_hwnd or not user32.IsWindow(wintypes.HWND(target_hwnd)):
-            return
-
-        cursor_hwnds = set(self._find_cua_cursor_overlays())
-        our_hwnds = cursor_hwnds | {self._glow_hwnd}
-
-        prev_hwnd = user32.GetWindow(wintypes.HWND(target_hwnd), GW_HWNDPREV)
-        while prev_hwnd and int(prev_hwnd) in our_hwnds:
-            prev_hwnd = user32.GetWindow(wintypes.HWND(prev_hwnd), GW_HWNDPREV)
-
-        target_ex = user32.GetWindowLongW(wintypes.HWND(target_hwnd), GWL_EXSTYLE)
-        target_is_topmost = bool(target_ex & WS_EX_TOPMOST)
-
-        insert_after = HWND_TOP
-        if prev_hwnd:
-            prev_ex = user32.GetWindowLongW(wintypes.HWND(prev_hwnd), GWL_EXSTYLE)
-            prev_is_topmost = bool(prev_ex & WS_EX_TOPMOST)
-            if target_is_topmost == prev_is_topmost:
-                insert_after = wintypes.HWND(int(prev_hwnd))
-
-        if not target_is_topmost:
-            glow_ex = user32.GetWindowLongW(wintypes.HWND(self._glow_hwnd), GWL_EXSTYLE)
-            if glow_ex & WS_EX_TOPMOST:
-                user32.SetWindowPos(
-                    wintypes.HWND(self._glow_hwnd),
-                    HWND_NOTOPMOST,
-                    0, 0, 0, 0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-                )
-            for chwnd in cursor_hwnds:
-                c_ex = user32.GetWindowLongW(wintypes.HWND(chwnd), GWL_EXSTYLE)
-                if c_ex & WS_EX_TOPMOST:
-                    user32.SetWindowPos(
-                        wintypes.HWND(chwnd),
-                        HWND_NOTOPMOST,
-                        0, 0, 0, 0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-                    )
-
-        user32.SetWindowPos(
-            wintypes.HWND(self._glow_hwnd),
-            insert_after,
-            0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-        )
-
-        for chwnd in cursor_hwnds:
-            user32.SetWindowPos(
-                wintypes.HWND(chwnd),
-                insert_after,
-                0, 0, 0, 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-            )
-
-    @staticmethod
-    def _scaled_metrics(dpi: int) -> tuple[int, int, int, int, int]:
-        scale = max(1.0, min(3.0, float(dpi or 96) / 96.0))
-        outer_g = max(10, int(round(BASE_OUTER_GLOW * scale)))
-        core_t = max(3, int(round(BASE_CORE_THICKNESS * scale)))
-        inner_g = max(24, int(round(BASE_INNER_GLOW * scale)))
-        corner_r = max(8, int(round(BASE_CORNER_RADIUS * scale)))
-        return (outer_g, core_t, inner_g, corner_r, outer_g + core_t + inner_g)
-
-    @staticmethod
-    def _corner_d_from_outer(cx: int, cy: int, outer_g: int, corner_r: int) -> float:
-        arc_center = float(outer_g + corner_r)
-        ux = arc_center - float(cx)
-        uy = arc_center - float(cy)
-        # 精確圓角矩形有符號距離（> 0 位於視窗外、0 位於視窗邊緣、< 0 位於視窗內）
-        sd = math.hypot(max(ux, 0.0), max(uy, 0.0)) + min(max(ux, uy), 0.0) - float(corner_r)
-        return float(outer_g) - sd
-
-    @staticmethod
-    def _premul_pixel_bytes(
-        d_from_outer: float,
-        rgb: tuple[int, int, int],
-        outer_g: int,
-        core_t: int,
-        inner_g: int,
-    ) -> bytes:
-        total_pad = outer_g + core_t + inner_g
-        if d_from_outer < 0.0 or d_from_outer >= total_pad:
-            return b"\x00\x00\x00\x00"
-        nr, ng, nb = rgb
-        if d_from_outer < outer_g:
-            # 視窗外側漸層霓虹光暈（浮動視窗可見）
-            ratio = (d_from_outer + 1.0) / float(outer_g)
-            alpha = int(205 * (ratio ** 1.45))
-            r, g, b = nr, ng, nb
-        elif d_from_outer < outer_g + core_t:
-            # 視窗內緣高亮白芯青色霓虹邊框（最大化視窗亦 100% 完整顯示）
-            alpha = 255
-            r = min(255, nr + 95)
-            g = min(255, ng + 75)
-            b = min(255, nb + 75)
-        else:
-            # 視窗內側大幅度漸層內光暈（最大化、深色或淺色網頁皆飽滿清晰且完全不擋點擊）
-            inner_offset = d_from_outer - float(outer_g + core_t)
-            remain = max(0.0, 1.0 - (inner_offset / float(inner_g)))
-            # 雙段式光暈曲線：前段飽滿明亮、尾段平滑羽化至 0
-            alpha = int(215 * (remain ** 1.45))
-            boost = int(35 * (remain ** 3.0))
-            r = min(255, nr + boost)
-            g = min(255, ng + boost)
-            b = min(255, nb + boost)
-        pr = (r * alpha) // 255
-        pg = (g * alpha) // 255
-        pb = (b * alpha) // 255
-        return struct.pack("<BBBB", pb, pg, pr, alpha)
-
-    def _ensure_dib(self, width: int, height: int, rgb: tuple[int, int, int], dpi: int) -> None:
-        cache_key = (width, height, rgb, dpi)
-        if self._last_cache_key == cache_key and self._dib_hdc and self._dib_bits:
-            return
-        self._free_dib()
-
-        outer_g, core_t, inner_g, corner_r, total_pad = self._scaled_metrics(dpi)
-
-        screen_dc = user32.GetDC(None)
-        self._dib_hdc = gdi32.CreateCompatibleDC(screen_dc)
-        user32.ReleaseDC(None, screen_dc)
-
-        bmi = BITMAPINFO()
-        bmi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
-        bmi.bmiHeader.biWidth = width
-        bmi.bmiHeader.biHeight = -height
-        bmi.bmiHeader.biPlanes = 1
-        bmi.bmiHeader.biBitCount = 32
-        bmi.bmiHeader.biCompression = DIB_RGB_COLORS
-
-        bits = ctypes.c_void_p()
-        self._dib_bmp = gdi32.CreateDIBSection(
-            self._dib_hdc,
-            ctypes.byref(bmi),
-            DIB_RGB_COLORS,
-            ctypes.byref(bits),
-            None,
-            0,
-        )
-        self._dib_old = gdi32.SelectObject(self._dib_hdc, self._dib_bmp)
-        self._dib_bits = bits
-        self._last_cache_key = cache_key
-
-        stride = width * 4
-        raw = bytearray(stride * height)
-        px_lut = [
-            self._premul_pixel_bytes(float(d), rgb, outer_g, core_t, inner_g)
-            for d in range(total_pad)
-        ]
-
-        corner_box = total_pad + corner_r
-        straight_x0 = corner_box
-        straight_x1 = max(straight_x0, width - corner_box)
-        straight_len = straight_x1 - straight_x0
-
-        if straight_len > 0:
-            for d in range(min(total_pad, height // 2)):
-                p4 = px_lut[d]
-                seg = p4 * straight_len
-                top_start = d * stride + straight_x0 * 4
-                bot_start = (height - 1 - d) * stride + straight_x0 * 4
-                raw[top_start : top_start + straight_len * 4] = seg
-                raw[bot_start : bot_start + straight_len * 4] = seg
-
-        mid_y0 = corner_box
-        mid_y1 = max(mid_y0, height - corner_box)
-        if mid_y1 > mid_y0:
-            mid_row = bytearray(stride)
-            for d in range(min(total_pad, width // 2)):
-                p4 = px_lut[d]
-                mid_row[d * 4 : (d + 1) * 4] = p4
-                rx = width - 1 - d
-                mid_row[rx * 4 : (rx + 1) * 4] = p4
-            mid_row_bytes = bytes(mid_row)
-            for y in range(mid_y0, mid_y1):
-                off = y * stride
-                raw[off : off + stride] = mid_row_bytes
-
-        # 圓角幾何：使用精確圓角矩形有符號距離場，確保內角超出羽化半徑處完全透明，不產生實心方塊
-        for cy in range(min(corner_box, height // 2)):
-            for cx in range(min(corner_box, width // 2)):
-                d_from_outer = self._corner_d_from_outer(cx, cy, outer_g, corner_r)
-                if 0.0 <= d_from_outer < float(total_pad):
-                    p4 = self._premul_pixel_bytes(d_from_outer, rgb, outer_g, core_t, inner_g)
-                    tl_off = cy * stride + cx * 4
-                    raw[tl_off : tl_off + 4] = p4
-                    tr_off = cy * stride + (width - 1 - cx) * 4
-                    raw[tr_off : tr_off + 4] = p4
-                    bl_off = (height - 1 - cy) * stride + cx * 4
-                    raw[bl_off : bl_off + 4] = p4
-                    br_off = (height - 1 - cy) * stride + (width - 1 - cx) * 4
-                    raw[br_off : br_off + 4] = p4
-
-        c_buf = (ctypes.c_char * len(raw)).from_buffer(raw)
-        ctypes.memmove(self._dib_bits, ctypes.addressof(c_buf), len(raw))
-
-    def _free_dib(self) -> None:
-        if self._dib_hdc:
-            if self._dib_old:
-                gdi32.SelectObject(self._dib_hdc, self._dib_old)
-                self._dib_old = None
-            if self._dib_bmp:
-                gdi32.DeleteObject(self._dib_bmp)
-                self._dib_bmp = None
-            gdi32.DeleteDC(self._dib_hdc)
-            self._dib_hdc = None
-        self._dib_bits = ctypes.c_void_p()
-        self._last_cache_key = (0, 0, (0, 0, 0), 96)
-
-    def _tick(self) -> None:
-        now = time.monotonic()
-
-        # 動態套用防截圖開關與設定面板「一鍵測試光暈預覽」信號（每 0.25s 檢查一次）
-        if self._glow_hwnd and (now - self._last_preview_poll_mono) >= 0.25:
-            self._last_preview_poll_mono = now
-            want_exclude = is_exclude_from_capture()
-            if want_exclude != self._last_exclude_capture:
-                self._last_exclude_capture = want_exclude
-                try:
-                    user32.SetWindowDisplayAffinity(
-                        wintypes.HWND(self._glow_hwnd),
-                        WDA_EXCLUDEFROMCAPTURE if want_exclude else 0,
-                    )
-                except Exception:
-                    pass
-
-            if not is_glow_enabled():
-                if user32.IsWindowVisible(wintypes.HWND(self._glow_hwnd)):
-                    user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
-                with self._lock:
-                    if self._dwm_colored_hwnd:
-                        self._restore_dwm_border(self._dwm_colored_hwnd)
-                        self._dwm_colored_hwnd = 0
-                return
-
-            preview = consume_glow_preview_signal()
-            if preview:
-                p_hwnd = int(preview.get("hwnd") or 0) or int(user32.GetForegroundWindow() or 0)
-                if p_hwnd and user32.IsWindow(wintypes.HWND(p_hwnd)):
-                    p_color = str(preview.get("color") or "auto").strip()
-                    p_rgb = resolve_cua_cursor_color("agy-cursor")
-                    if p_color and p_color.lower() != "auto":
-                        hx = p_color.lstrip("#")
-                        if len(hx) == 6:
-                            try:
-                                p_rgb = (int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16))
-                            except ValueError:
-                                pass
-                    p_hold = max(0.8, min(6.0, float(preview.get("holdSec") or 2.5)))
-                    with self._lock:
-                        self._target_hwnd = p_hwnd
-                        self._expected_tab_title = ""
-                        self._is_browser_target = False
-                        self._color_rgb = p_rgb
-                        self._hold_sec = p_hold
-                        self._last_active_ts = now
-                        self._trigger_ts = now
-                        self._seen_in_foreground = True
-                        self._prev_dwm_hwnd = p_hwnd
-
-        with self._lock:
-            target = self._target_hwnd
-            last_ts = self._last_active_ts
-            trig_ts = self._trigger_ts
-            seen_fg = self._seen_in_foreground
-            rgb = self._color_rgb
-            exp_tab_title = self._expected_tab_title
-            hold_sec = self._hold_sec
-            guard_hwnd = self._guard_browser_hwnd
-            guard_title = self._guard_browser_tab_title
-
-        # 全時段 60FPS 跨分頁游標防漏守衛：即使外框已淡出，只要 Chrome 切到別的分頁（如「新分頁」），瞬間強制隱藏殘留虛擬游標！
-        if guard_hwnd and guard_title and user32.IsWindow(wintypes.HWND(guard_hwnd)):
-            if not self._is_expected_tab_active(guard_hwnd, guard_title):
-                self._hide_cursor_overlays_for_unselected_tab()
-
-        if not target or not self._glow_hwnd:
-            return
-
-        if (
-            not user32.IsWindow(wintypes.HWND(target))
-            or not user32.IsWindowVisible(wintypes.HWND(target))
-            or user32.IsIconic(wintypes.HWND(target))
-        ):
-            user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
-            with self._lock:
-                if self._dwm_colored_hwnd:
-                    self._restore_dwm_border(self._dwm_colored_hwnd)
-                    self._dwm_colored_hwnd = 0
-            self._hide_cursor_overlays_for_unselected_tab()
-            return
-
-        # Tab-Aware 嚴格分頁隔離：只要目前視窗標題不等於目標分頁（例如使用者按 Ctrl+T 開新分頁或切分頁），16ms 內立即隱藏外框與游標！
-        if exp_tab_title and not self._is_expected_tab_active(target, exp_tab_title):
-            if user32.IsWindowVisible(wintypes.HWND(self._glow_hwnd)):
-                user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
-            with self._lock:
-                if self._dwm_colored_hwnd == target:
-                    self._restore_dwm_border(target)
-                    self._dwm_colored_hwnd = 0
-            self._hide_cursor_overlays_for_unselected_tab()
-            return
-
-        # 前景揭曉計時：若 AI 在背景操作時 Chrome 被 Antigravity 蓋住，等使用者切回 Chrome 該分頁時才開始算完整顯示秒數！
-        fg_now = int(user32.GetForegroundWindow() or 0)
-        if not seen_fg and fg_now == target and (now - trig_ts) <= PENDING_REVEAL_MAX_SEC:
-            with self._lock:
-                self._seen_in_foreground = True
-                self._last_active_ts = now
-                last_ts = now
-                seen_fg = True
-
-        elapsed = now - last_ts
-        max_wait = hold_sec + FADE_OUT_SEC if seen_fg else PENDING_REVEAL_MAX_SEC
-        if elapsed > max_wait:
-            user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
-            with self._lock:
-                if self._dwm_colored_hwnd:
-                    self._restore_dwm_border(self._dwm_colored_hwnd)
-                    self._dwm_colored_hwnd = 0
-                self._target_hwnd = 0
-                self._expected_tab_title = ""
-            return
-
-        bounds = self._get_target_bounds(target)
-        if not bounds:
-            user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 0)
-            return
-
-        dpi = 96
-        try:
-            d_val = user32.GetDpiForWindow(wintypes.HWND(target))
-            if d_val and d_val > 0:
-                dpi = int(d_val)
-        except Exception:
-            pass
-        outer_g, _, _, _, _ = self._scaled_metrics(dpi)
-
-        # 同步套用 Win11 DWM 同色邊框
-        colorref = rgb[0] | (rgb[1] << 8) | (rgb[2] << 16)
-        with self._lock:
-            if self._dwm_colored_hwnd != target:
-                self._set_dwm_border(target, colorref)
-                self._dwm_colored_hwnd = target
-
-        tx, ty, tw, th = bounds
-        ox = tx - outer_g
-        oy = ty - outer_g
-        ow = tw + 2 * outer_g
-        oh = th + 2 * outer_g
-
-        self._ensure_dib(ow, oh, rgb, dpi)
-
-        effective_elapsed = elapsed if seen_fg else 0.0
-        if effective_elapsed <= hold_sec:
-            pulse = 0.88 + 0.12 * math.sin(now * 5.5)
-            master_alpha = int(255 * pulse)
-        else:
-            fade_progress = (effective_elapsed - hold_sec) / FADE_OUT_SEC
-            master_alpha = max(0, min(255, int(255 * (1.0 - fade_progress))))
-
-        pt_dst = POINT(ox, oy)
-        sz = SIZE(ow, oh)
-        pt_src = POINT(0, 0)
-        blend = BLENDFUNCTION(AC_SRC_OVER, 0, master_alpha, AC_SRC_ALPHA)
-
-        screen_dc = user32.GetDC(None)
-        user32.UpdateLayeredWindow(
-            wintypes.HWND(self._glow_hwnd),
-            screen_dc,
-            ctypes.byref(pt_dst),
-            ctypes.byref(sz),
-            self._dib_hdc,
-            ctypes.byref(pt_src),
-            0,
-            ctypes.byref(blend),
-            ULW_ALPHA,
-        )
-        user32.ReleaseDC(None, screen_dc)
-
-        if not user32.IsWindowVisible(wintypes.HWND(self._glow_hwnd)):
-            user32.ShowWindow(wintypes.HWND(self._glow_hwnd), 4)  # SW_SHOWNOACTIVATE
-
-        self._pin_z_order_above_target(target)
-
-    def _ui_thread(self) -> None:
-        try:
-            user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-        except Exception:
-            pass
-
-        def _wnd_proc(hwnd, msg, wparam, lparam):
-            if msg == WM_TIMER:
-                try:
-                    self._tick()
-                except Exception:
-                    pass
-                return 0
-            if msg == WM_DESTROY:
-                user32.PostQuitMessage(0)
-                return 0
-            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-
-        self._wnd_proc_ref = WNDPROC(_wnd_proc)
-        hinst = kernel32.GetModuleHandleW(None)
-        class_name = "Cua.TargetWindowGlowBorder"
-
-        wc = WNDCLASSEXW()
-        wc.cbSize = ctypes.sizeof(WNDCLASSEXW)
-        wc.lpfnWndProc = self._wnd_proc_ref
-        wc.hInstance = hinst
-        wc.lpszClassName = class_name
-        user32.RegisterClassExW(ctypes.byref(wc))
-
-        ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-        hwnd = user32.CreateWindowExW(
-            ex_style,
-            class_name,
-            "Cua.TargetWindowGlowBorder",
-            WS_POPUP,
-            0, 0, 10, 10,
-            None, None, hinst, None,
-        )
-        self._glow_hwnd = int(hwnd) if hwnd else 0
-
-        if self._glow_hwnd:
-            if is_exclude_from_capture():
-                try:
-                    user32.SetWindowDisplayAffinity(wintypes.HWND(self._glow_hwnd), WDA_EXCLUDEFROMCAPTURE)
-                except Exception:
-                    pass
-            user32.SetTimer(wintypes.HWND(self._glow_hwnd), 1, 16, None)
-
-        msg = wintypes.MSG()
-        while self._running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-
-        self._free_dib()
 
 
 # ---------------------------------------------------------------------------
@@ -1463,6 +879,7 @@ class CuaMcpGlowProxy:
     SESSION_AWARE_TOOLS = {
         "list_windows",
         "get_window_state",
+        "get_desktop_state",
         "verify_state",
         "launch_app",
         "kill_app",
@@ -1473,6 +890,7 @@ class CuaMcpGlowProxy:
         "click",
         "double_click",
         "right_click",
+        "hover",
         "drag",
         "type_text",
         "press_key",
@@ -1480,8 +898,12 @@ class CuaMcpGlowProxy:
         "set_value",
         "scroll",
         "run_steps",
+        "start_session",
+        "get_session",
+        "end_session",
         "get_browser_state",
         "browser_prepare",
+        "browser_cdp",
         "browser_navigate",
         "browser_motion_policy",
         "browser_click",
@@ -1507,8 +929,11 @@ class CuaMcpGlowProxy:
         self.tab_id_to_info: dict[str, dict] = {}
         self.last_ref_descriptors: dict[str, dict] = {}
         self.req_id_to_meta: dict[object, dict] = {}
-        self.active_session: str = "agy-cursor"
-        self._configured_cursor_sessions: dict[str, tuple[int, int, int] | None] = {}
+        self.active_session: str = DEFAULT_SESSION_NAME
+        self._configured_cursor_sessions: dict[str, tuple[tuple[int, int, int] | None, bool]] = {}
+        self._cursor_config_lock = threading.Lock()
+        self._upstream_tools: set[str] = set()
+        self._concurrency_gate = TargetConcurrencyGate()
 
         self._state_lock = threading.Lock()
         self._stdin_lock = threading.Lock()
@@ -2257,23 +1682,90 @@ class CuaMcpGlowProxy:
                 self._last_full_sync_mono = time.monotonic()
             return result_payload
 
+    @staticmethod
+    def _augment_cua_mcp_args(
+        cua_binary: str,
+        cua_args: list[str],
+        *,
+        help_text: str | None = None,
+    ) -> list[str]:
+        """針對 cua-driver 0.88+ 自動補上 --legacy-mcp（保留完整 37 工具與多 session）與 --idle-hide-ms 1500。"""
+        args = list(cua_args)
+        if not args or args[0] != "mcp" or "--pid" in args:
+            return args
+        if help_text is None:
+            try:
+                proc = subprocess.run(
+                    [cua_binary, "mcp", "--help"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="ignore",
+                    timeout=3.0,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
+                )
+                help_text = (proc.stdout or "") + "\n" + (proc.stderr or "")
+            except Exception:
+                help_text = ""
+        if "--legacy-mcp" in help_text and "--legacy-mcp" not in args:
+            args.insert(1, "--legacy-mcp")
+        if "--idle-hide-ms" in help_text and "--idle-hide-ms" not in args:
+            args.extend(["--idle-hide-ms", "1500"])
+        return args
+
+    @staticmethod
+    def _resp_indicates_unknown_tool(resp: dict | None) -> bool:
+        if not isinstance(resp, dict):
+            return False
+        if resp.get("error"):
+            err_text = json.dumps(resp.get("error"), ensure_ascii=False).lower()
+            if "unknown tool" in err_text or "not found" in err_text:
+                return True
+        res = resp.get("result")
+        if isinstance(res, dict) and res.get("isError"):
+            res_text = json.dumps(res, ensure_ascii=False).lower()
+            if "unknown tool" in res_text or "not found" in res_text:
+                return True
+        return False
+
     def _ensure_session_cursor_configured(self, session_name: str) -> None:
-        # cua-driver 的 set_agent_cursor_enabled 沒有顏色欄位，不能把色碼塞進工具參數。
+        # cua-driver 0.88+ 統一使用 set_agent_cursor({session, enabled, badge})；
+        # 舊版 (< 0.88) 則自動回退至 set_agent_cursor_enabled / motion / badge。
         # 游標顏色改由光暈與點擊脈衝使用；允許點擊的 agy-chrome-allow 不套用這項設定。
-        color = resolve_agent_cursor_color() if session_name == "agy-cursor" else None
-        if session_name in self._configured_cursor_sessions and self._configured_cursor_sessions[session_name] == color:
+        sess = normalize_session_name(session_name)
+        if sess in IGNORED_CURSOR_SESSIONS:
             return
-        self._configured_cursor_sessions[session_name] = color
+        color = resolve_agent_cursor_color() if sess == DEFAULT_SESSION_NAME else None
+        show_badge = should_show_session_badge(sess)
+        desired_state = (color, show_badge)
+        with self._cursor_config_lock:
+            if self._configured_cursor_sessions.get(sess) == desired_state:
+                return
+            self._configured_cursor_sessions[sess] = desired_state
+            known_tools = set(self._upstream_tools)
         try:
+            use_unified = (not known_tools) or ("set_agent_cursor" in known_tools)
+            if use_unified:
+                resp = self._internal_call_tool(
+                    "set_agent_cursor",
+                    {
+                        "session": sess,
+                        "enabled": True,
+                        "badge": {"show_session_label": show_badge},
+                    },
+                    timeout=4.0,
+                )
+                if not self._resp_indicates_unknown_tool(resp):
+                    return
             self._internal_call_tool(
                 "set_agent_cursor_enabled",
-                {"session": session_name, "enabled": True},
+                {"session": sess, "enabled": True},
                 timeout=4.0,
             )
             self._internal_call_tool(
                 "set_agent_cursor_motion",
                 {
-                    "session": session_name,
+                    "session": sess,
                     "style": "comet_swoop",
                     "timing": "steady",
                     "dwell_after_click_ms": 220,
@@ -2287,6 +1779,11 @@ class CuaMcpGlowProxy:
                 },
                 timeout=4.0,
             )
+            self._internal_call_tool(
+                "set_agent_cursor_badge",
+                {"session": sess, "show_session_label": show_badge},
+                timeout=4.0,
+            )
         except Exception:
             pass
 
@@ -2295,7 +1792,7 @@ class CuaMcpGlowProxy:
         time.sleep(2.0)
         while self._running:
             if self._initialized:
-                self._ensure_session_cursor_configured(self.active_session)
+                self._ensure_session_cursor_configured(DEFAULT_SESSION_NAME)
             now_mono = time.monotonic()
             agent_idle = (now_mono - self._last_agent_browser_call_mono) >= 90.0
             sync_stale = (now_mono - self._last_full_sync_mono) >= 14.0
@@ -2304,9 +1801,14 @@ class CuaMcpGlowProxy:
                     self._sync_all_chrome_tabs()
                 except Exception:
                     pass
-            for _ in range(150):  # 15 seconds
+            for tick_idx in range(150):  # 15 seconds
                 if not self._running:
                     break
+                if tick_idx % 10 == 0:
+                    try:
+                        self._concurrency_gate.reap_expired()
+                    except Exception:
+                        pass
                 time.sleep(0.1)
 
     def _background_auto_update_loop(self) -> None:
@@ -2786,9 +2288,37 @@ class CuaMcpGlowProxy:
             args_modified = False
             if isinstance(args, dict) and tool_name in self.SESSION_AWARE_TOOLS:
                 if not args.get("session"):
-                    args["session"] = self.active_session
+                    args["session"] = DEFAULT_SESSION_NAME
                     args_modified = True
 
+            sess = normalize_session_name(args.get("session") if isinstance(args, dict) else None)
+
+            # 攔截 end_session：立即回收該 session 的光暈框、代理游標與併發鎖
+            if tool_name == "end_session":
+                self.overlay.release_session(sess)
+                self.cursor_overlay.release_session(sess)
+                self._concurrency_gate.release_session(sess)
+                with self._cursor_config_lock:
+                    self._configured_cursor_sessions.pop(sess, None)
+                self._send_to_upstream(line)
+                return
+
+            # 首次看到新的多 AI 命名 session 時，背景自動套用游標特效與 session 標籤設定
+            if (
+                self._initialized
+                and tool_name in self.SESSION_AWARE_TOOLS
+                and sess not in IGNORED_CURSOR_SESSIONS
+            ):
+                with self._cursor_config_lock:
+                    need_cfg = sess not in self._configured_cursor_sessions
+                if need_cfg:
+                    threading.Thread(
+                        target=self._ensure_session_cursor_configured,
+                        args=(sess,),
+                        daemon=True,
+                    ).start()
+
+            needs_self_heal = False
             if is_browser_tool and isinstance(args, dict):
                 self._last_agent_browser_call_mono = time.monotonic()
                 if self._remap_stale_browser_ids_in_args(args):
@@ -2801,46 +2331,70 @@ class CuaMcpGlowProxy:
                     tid_unlive = isinstance(req_tid, str) and bool(req_tid) and req_tid not in self._live_tab_ids
                     btid_unlive = isinstance(req_btid, str) and bool(req_btid) and req_btid not in self._live_target_ids
                 if req_id is not None and (tid_unlive or btid_unlive):
+                    needs_self_heal = True
+
+            cdp_method = str(args.get("method") or "") if isinstance(args, dict) else ""
+            is_nav_call = tool_name in ("browser_navigate", "browser_click") or (
+                tool_name == "browser_cdp" and cdp_method in ("Page.navigate", "Input.dispatchMouseEvent")
+            )
+            with self._state_lock:
+                hwnd, tab_title = self._resolve_target_from_args(args)
+
+            lock_key = self._concurrency_gate.compute_target_lock_key(tool_name, args, hwnd)
+
+            if needs_self_heal:
+                heal_args = copy.deepcopy(args)
+
+                def _dispatch_self_heal() -> None:
                     threading.Thread(
                         target=self._execute_browser_call_with_self_heal,
-                        args=(req_id, tool_name, copy.deepcopy(args)),
+                        args=(req_id, tool_name, heal_args),
                         daemon=True,
                     ).start()
-                    return
 
-            session_name = args.get("session") if isinstance(args, dict) else None
-            is_nav_call = tool_name in ("browser_navigate", "browser_click")
-            with self._state_lock:
-                self._client_inflight += 1
-                if isinstance(session_name, str) and session_name:
-                    self.active_session = session_name
-                sess = self.active_session
-                hwnd, tab_title = self._resolve_target_from_args(args)
-                if req_id is not None:
-                    self.req_id_to_meta[req_id] = {
-                        "method": method,
-                        "tool_name": tool_name,
-                        "hwnd": hwnd,
-                        "tab_title": tab_title,
-                        "tab_id": args.get("tab_id") if isinstance(args, dict) else None,
-                        "pid": args.get("pid") if isinstance(args, dict) else None,
-                        "session": sess,
-                        "orig_args": copy.deepcopy(args) if (is_browser_tool and isinstance(args, dict)) else None,
-                    }
-
-            # 只有對特定分頁或原生視窗操作才點亮外框（bind-only get_browser_state 不先強亮整個 Chrome，待看 tab）
-            if hwnd > 0 and not (tool_name == "get_browser_state" and not args.get("tab_id")):
-                self.overlay.highlight_window(
-                    hwnd,
-                    sess,
-                    expected_tab_title=tab_title,
-                    is_navigation=is_nav_call,
-                    is_browser=is_browser_tool,
-                )
-
-            if args_modified:
-                self._send_to_upstream((json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8"))
+                if lock_key and req_id is not None:
+                    if not self._concurrency_gate.acquire_or_enqueue(lock_key, req_id, sess, _dispatch_self_heal):
+                        return
+                _dispatch_self_heal()
                 return
+
+            payload_to_send = (
+                (json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8")
+                if args_modified
+                else line
+            )
+            req_meta = {
+                "method": method,
+                "tool_name": tool_name,
+                "hwnd": hwnd,
+                "tab_title": tab_title,
+                "tab_id": args.get("tab_id") if isinstance(args, dict) else None,
+                "pid": args.get("pid") if isinstance(args, dict) else None,
+                "session": sess,
+                "orig_args": copy.deepcopy(args) if (is_browser_tool and isinstance(args, dict)) else None,
+            }
+
+            def _dispatch_upstream() -> None:
+                with self._state_lock:
+                    self._client_inflight += 1
+                    if req_id is not None:
+                        self.req_id_to_meta[req_id] = req_meta
+                # 只有對特定分頁或原生視窗操作才點亮外框（bind-only get_browser_state 不先強亮整個 Chrome，待看 tab）
+                if hwnd > 0 and not (tool_name == "get_browser_state" and not args.get("tab_id")):
+                    self.overlay.highlight_window(
+                        hwnd,
+                        sess,
+                        expected_tab_title=tab_title,
+                        is_navigation=is_nav_call,
+                        is_browser=is_browser_tool,
+                    )
+                self._send_to_upstream(payload_to_send)
+
+            if lock_key and req_id is not None:
+                if not self._concurrency_gate.acquire_or_enqueue(lock_key, req_id, sess, _dispatch_upstream):
+                    return
+            _dispatch_upstream()
+            return
 
         elif req_id is not None and method in ("initialize", "tools/list"):
             with self._state_lock:
@@ -2911,7 +2465,7 @@ class CuaMcpGlowProxy:
                 if tool_name in ("browser_click", "browser_pointer", "browser_type"):
                     rgb = resolve_cua_cursor_color(sess)
                     self.cursor_overlay.pulse_at_viewport(
-                        hwnd, rgb, cvx, cvy, expected_tab_title=new_title
+                        hwnd, rgb, cvx, cvy, expected_tab_title=new_title, session_name=sess
                     )
             return mcp_res
         except Exception:
@@ -2921,145 +2475,155 @@ class CuaMcpGlowProxy:
         self, req_id: object, tool_name: str, args: dict
     ) -> None:
         """背景自癒執行緒：遇到跨重啟或過期 tab_id 時，先自動同步重綁再發送，若遇 heuristic 再無縫轉 CDP 救援。"""
-        sess = str(args.get("session") or self.active_session or "agy-cursor")
-        old_tab_id = str(args.get("tab_id") or "")
-        old_target_id = str(args.get("target_id") or "")
+        try:
+            sess = normalize_session_name(args.get("session"))
+            old_tab_id = str(args.get("tab_id") or "")
+            old_target_id = str(args.get("target_id") or "")
 
-        self._sync_all_chrome_tabs()
-        if not self._remap_stale_browser_ids_in_args(args):
-            if old_tab_id:
-                matched = self._match_historical_tab_to_live(old_tab_id)
-                if matched:
-                    if matched.get("tab_id"):
-                        args["tab_id"] = matched["tab_id"]
-                    if matched.get("target_id"):
-                        args["target_id"] = matched["target_id"]
-            elif old_target_id:
-                with self._stable_lock:
-                    h_wid = self._historical_target_hwnd.get(old_target_id, 0)
-                    if h_wid > 0:
-                        live_tid = self._target_id_to_latest_for_hwnd.get(h_wid, "")
-                        if live_tid:
-                            args["target_id"] = live_tid
+            self._sync_all_chrome_tabs()
+            if not self._remap_stale_browser_ids_in_args(args):
+                if old_tab_id:
+                    matched = self._match_historical_tab_to_live(old_tab_id)
+                    if matched:
+                        if matched.get("tab_id"):
+                            args["tab_id"] = matched["tab_id"]
+                        if matched.get("target_id"):
+                            args["target_id"] = matched["target_id"]
+                elif old_target_id:
+                    with self._stable_lock:
+                        h_wid = self._historical_target_hwnd.get(old_target_id, 0)
+                        if h_wid > 0:
+                            live_tid = self._target_id_to_latest_for_hwnd.get(h_wid, "")
+                            if live_tid:
+                                args["target_id"] = live_tid
 
-        with self._state_lock:
-            hwnd, tab_title = self._resolve_target_from_args(args)
-        if hwnd > 0 and not (tool_name == "get_browser_state" and not args.get("tab_id")):
-            self.overlay.highlight_window(
-                hwnd,
-                sess,
-                expected_tab_title=tab_title,
-                is_navigation=(tool_name in ("browser_navigate", "browser_click")),
-                is_browser=True,
-            )
+            with self._state_lock:
+                hwnd, tab_title = self._resolve_target_from_args(args)
+            if hwnd > 0 and not (tool_name == "get_browser_state" and not args.get("tab_id")):
+                self.overlay.highlight_window(
+                    hwnd,
+                    sess,
+                    expected_tab_title=tab_title,
+                    is_navigation=(tool_name in ("browser_navigate", "browser_click")),
+                    is_browser=True,
+                )
 
-        resp = self._internal_call_tool(tool_name, args, timeout=18.0)
-        if not resp:
-            rescued = self._try_cdp_heuristic_rescue(tool_name, args, sess)
-            if rescued:
-                self._send_to_client({"jsonrpc": "2.0", "id": req_id, "result": rescued})
-                return
-            self._send_to_client(
-                {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": {"code": -32603, "message": f"{tool_name} timed out in upstream cua-driver"},
-                }
-            )
-            return
-
-        raw_str = json.dumps(resp, ensure_ascii=False)
-        if "heuristic (title-only)" in raw_str or "browser_binding_ambiguous" in raw_str:
-            rescued = self._try_cdp_heuristic_rescue(tool_name, args, sess)
-            if rescued:
-                self._send_to_client({"jsonrpc": "2.0", "id": req_id, "result": rescued})
+            resp = self._internal_call_tool(tool_name, args, timeout=18.0)
+            if not resp:
+                rescued = self._try_cdp_heuristic_rescue(tool_name, args, sess)
+                if rescued:
+                    self._send_to_client({"jsonrpc": "2.0", "id": req_id, "result": rescued})
+                    return
+                self._send_to_client(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32603, "message": f"{tool_name} timed out in upstream cua-driver"},
+                    }
+                )
                 return
 
-        resp["id"] = req_id
-        res_body = resp.get("result")
-        if isinstance(res_body, dict):
-            sc = res_body.get("structuredContent")
-            if isinstance(sc, dict) and tool_name in (
-                "get_browser_state",
-                "browser_navigate",
-                "browser_click",
-                "browser_type",
-                "browser_pointer",
-            ):
-                extra = self._format_browser_structured_summary(tool_name, sc)
-                c_list = res_body.get("content")
-                if extra and isinstance(c_list, list) and c_list and isinstance(c_list[0], dict):
-                    if "[Tabs]" not in c_list[0].get("text", "") and "[Action Refs]" not in c_list[0].get("text", ""):
-                        c_list[0]["text"] = c_list[0].get("text", "") + extra
-        self._send_to_client(resp)
+            raw_str = json.dumps(resp, ensure_ascii=False)
+            if "heuristic (title-only)" in raw_str or "browser_binding_ambiguous" in raw_str:
+                rescued = self._try_cdp_heuristic_rescue(tool_name, args, sess)
+                if rescued:
+                    self._send_to_client({"jsonrpc": "2.0", "id": req_id, "result": rescued})
+                    return
+
+            resp["id"] = req_id
+            res_body = resp.get("result")
+            if isinstance(res_body, dict):
+                sc = res_body.get("structuredContent")
+                if isinstance(sc, dict) and tool_name in (
+                    "get_browser_state",
+                    "browser_navigate",
+                    "browser_click",
+                    "browser_type",
+                    "browser_pointer",
+                ):
+                    extra = self._format_browser_structured_summary(tool_name, sc)
+                    c_list = res_body.get("content")
+                    if extra and isinstance(c_list, list) and c_list and isinstance(c_list[0], dict):
+                        if "[Tabs]" not in c_list[0].get("text", "") and "[Action Refs]" not in c_list[0].get("text", ""):
+                            c_list[0]["text"] = c_list[0].get("text", "") + extra
+            self._send_to_client(resp)
+        finally:
+            if req_id is not None:
+                self._concurrency_gate.release(req_id)
 
     def _rescue_failed_upstream_call(
         self, req_id: object, meta: dict, fallback_msg: dict, raw_err: str
     ) -> None:
-        tool_name = meta.get("tool_name") or ""
-        sess = meta.get("session") or self.active_session
-        orig_args = meta.get("orig_args")
-        if not isinstance(orig_args, dict):
-            self._send_to_client(fallback_msg)
-            return
-
-        if "browser_ref_stale" in raw_err and isinstance(orig_args.get("ref"), str):
-            stale_ref = orig_args["ref"]
-            with self._state_lock:
-                rdesc = self.last_ref_descriptors.get(stale_ref)
-            if rdesc and (rdesc.get("name") or rdesc.get("role")):
-                self._remap_stale_browser_ids_in_args(orig_args)
-                q_args: dict = {
-                    "target_id": orig_args.get("target_id"),
-                    "tab_id": orig_args.get("tab_id"),
-                    "snapshot_format": "semantic_v2",
-                    "session": sess,
-                }
-                if rdesc.get("name"):
-                    q_args["query"] = str(rdesc["name"])[:60]
-                snap_resp = self._internal_call_tool("get_browser_state", q_args, timeout=8.0)
-                snap_sc = (((snap_resp or {}).get("result") or {}).get("structuredContent")) or {}
-                fresh_refs = snap_sc.get("refs") if isinstance(snap_sc, dict) else None
-                new_ref = ""
-                if isinstance(fresh_refs, list):
-                    for fr in fresh_refs:
-                        if not isinstance(fr, dict):
-                            continue
-                        frid = fr.get("ref") or fr.get("id") or ""
-                        frole = fr.get("role") or ""
-                        fname = fr.get("name") or fr.get("label") or fr.get("text") or ""
-                        if frid and frole == rdesc.get("role") and fname == rdesc.get("name"):
-                            new_ref = str(frid)
-                            break
-                    if not new_ref:
-                        for fr in fresh_refs:
-                            if isinstance(fr, dict) and (fr.get("ref") or fr.get("id")):
-                                if fr.get("role") == rdesc.get("role") or (
-                                    rdesc.get("name") and fr.get("name") == rdesc.get("name")
-                                ):
-                                    new_ref = str(fr.get("ref") or fr.get("id"))
-                                    break
-                if new_ref:
-                    retry_args = dict(orig_args)
-                    retry_args["ref"] = new_ref
-                    retry_resp = self._internal_call_tool(tool_name, retry_args, timeout=12.0)
-                    if retry_resp:
-                        retry_resp["id"] = req_id
-                        self._send_to_client(retry_resp)
-                        return
-            self._send_to_client(fallback_msg)
-            return
-
-        if "heuristic (title-only)" in raw_err or "browser_binding_ambiguous" in raw_err:
-            rescued = self._try_cdp_heuristic_rescue(tool_name, orig_args, sess)
-            if rescued:
-                self._send_to_client({"jsonrpc": "2.0", "id": req_id, "result": rescued})
+        handoff_to_self_heal = False
+        try:
+            tool_name = meta.get("tool_name") or ""
+            sess = normalize_session_name(meta.get("session"))
+            orig_args = meta.get("orig_args")
+            if not isinstance(orig_args, dict):
+                self._send_to_client(fallback_msg)
                 return
-            self._send_to_client(fallback_msg)
-            return
 
-        # Stale / unattached binding -> 觸發一次同步重綁後重試
-        self._execute_browser_call_with_self_heal(req_id, tool_name, orig_args)
+            if "browser_ref_stale" in raw_err and isinstance(orig_args.get("ref"), str):
+                stale_ref = orig_args["ref"]
+                with self._state_lock:
+                    rdesc = self.last_ref_descriptors.get(stale_ref)
+                if rdesc and (rdesc.get("name") or rdesc.get("role")):
+                    self._remap_stale_browser_ids_in_args(orig_args)
+                    q_args: dict = {
+                        "target_id": orig_args.get("target_id"),
+                        "tab_id": orig_args.get("tab_id"),
+                        "snapshot_format": "semantic_v2",
+                        "session": sess,
+                    }
+                    if rdesc.get("name"):
+                        q_args["query"] = str(rdesc["name"])[:60]
+                    snap_resp = self._internal_call_tool("get_browser_state", q_args, timeout=8.0)
+                    snap_sc = (((snap_resp or {}).get("result") or {}).get("structuredContent")) or {}
+                    fresh_refs = snap_sc.get("refs") if isinstance(snap_sc, dict) else None
+                    new_ref = ""
+                    if isinstance(fresh_refs, list):
+                        for fr in fresh_refs:
+                            if not isinstance(fr, dict):
+                                continue
+                            frid = fr.get("ref") or fr.get("id") or ""
+                            frole = fr.get("role") or ""
+                            fname = fr.get("name") or fr.get("label") or fr.get("text") or ""
+                            if frid and frole == rdesc.get("role") and fname == rdesc.get("name"):
+                                new_ref = str(frid)
+                                break
+                        if not new_ref:
+                            for fr in fresh_refs:
+                                if isinstance(fr, dict) and (fr.get("ref") or fr.get("id")):
+                                    if fr.get("role") == rdesc.get("role") or (
+                                        rdesc.get("name") and fr.get("name") == rdesc.get("name")
+                                    ):
+                                        new_ref = str(fr.get("ref") or fr.get("id"))
+                                        break
+                    if new_ref:
+                        retry_args = dict(orig_args)
+                        retry_args["ref"] = new_ref
+                        retry_resp = self._internal_call_tool(tool_name, retry_args, timeout=12.0)
+                        if retry_resp:
+                            retry_resp["id"] = req_id
+                            self._send_to_client(retry_resp)
+                            return
+                self._send_to_client(fallback_msg)
+                return
+
+            if "heuristic (title-only)" in raw_err or "browser_binding_ambiguous" in raw_err:
+                rescued = self._try_cdp_heuristic_rescue(tool_name, orig_args, sess)
+                if rescued:
+                    self._send_to_client({"jsonrpc": "2.0", "id": req_id, "result": rescued})
+                    return
+                self._send_to_client(fallback_msg)
+                return
+
+            # Stale / unattached binding -> 觸發一次同步重綁後重試（鎖交由 self-heal 釋放）
+            handoff_to_self_heal = True
+            self._execute_browser_call_with_self_heal(req_id, tool_name, orig_args)
+        finally:
+            if not handoff_to_self_heal and req_id is not None:
+                self._concurrency_gate.release(req_id)
 
     def _handle_server_line(self, line: bytes) -> None:
         try:
@@ -3099,11 +2663,13 @@ class CuaMcpGlowProxy:
                 caps["resources"] = {"listChanged": False}
                 modified = True
 
-        # 2. tools/list 回應：注入 Chrome Tabs Picker 虛擬工具
+        # 2. tools/list 回應：記錄上游工具清單以自動適配 cua-driver 0.88+ 與舊版差異
         elif method == "tools/list" and isinstance(msg.get("result"), dict):
             tools = msg["result"].get("tools")
             if isinstance(tools, list):
-                existing_names = {t.get("name") for t in tools if isinstance(t, dict)}
+                existing_names = {t.get("name") for t in tools if isinstance(t, dict) and isinstance(t.get("name"), str)}
+                with self._cursor_config_lock:
+                    self._upstream_tools = existing_names
                 for vt in self._virtual_tools_descriptors():
                     if vt["name"] not in existing_names:
                         tools.append(vt)
@@ -3136,7 +2702,7 @@ class CuaMcpGlowProxy:
         # 3. tools/call 回應：追蹤 window_id / snapshot_id / tabs 並橋接 structuredContent
         if method == "tools/call" and isinstance(msg.get("result"), dict):
             tool_name = meta.get("tool_name") or ""
-            sess = meta.get("session") or self.active_session
+            sess = normalize_session_name(meta.get("session"))
             req_hwnd = int(meta.get("hwnd") or 0)
             req_tab_title = str(meta.get("tab_title") or "")
             req_tab_id = meta.get("tab_id")
@@ -3222,7 +2788,7 @@ class CuaMcpGlowProxy:
                     if isinstance(sc_tab_id, str) and sc_tab_id and isinstance(sc_title, str) and sc_title:
                         detected_tab_title = sc_title
                         if detected_hwnd > 0:
-                            self.overlay.update_expected_tab_title(detected_hwnd, sc_title)
+                            self.overlay.update_expected_tab_title(detected_hwnd, sc_title, session_name=sess)
                         if sc_tab_id in self.tab_id_to_info:
                             self.tab_id_to_info[sc_tab_id]["title"] = sc_title
                             if isinstance(sc_url, str) and sc_url:
@@ -3232,6 +2798,7 @@ class CuaMcpGlowProxy:
             # 將 structuredContent 內的 tabs / outline / refs 補印到 content[0].text 方便模型判讀
             if sc is not None and tool_name in (
                 "get_browser_state",
+                "browser_cdp",
                 "browser_navigate",
                 "browser_click",
                 "browser_type",
@@ -3268,9 +2835,13 @@ class CuaMcpGlowProxy:
         else:
             self._write_raw_to_client(line)
 
+        if req_id is not None:
+            self._concurrency_gate.release(req_id)
+
     def run(self) -> int:
+        launch_args = self._augment_cua_mcp_args(self.cua_binary, self.cua_args)
         self._proc = subprocess.Popen(
-            [self.cua_binary] + self.cua_args,
+            [self.cua_binary] + launch_args,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=sys.stderr,

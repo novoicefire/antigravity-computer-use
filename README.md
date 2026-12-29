@@ -175,7 +175,7 @@ Prefer adjusting options in **Computer Use → Appearance & Behavior** (hot-relo
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Plugin manifest & version (v2.5.1)
+├── plugin.json                         # Plugin manifest & version (v2.6.0)
 ├── assets/                             # Plugin icon and README cover
 ├── mcp_config.json                     # Dual-channel MCP glow proxy config (cua-driver & chrome-devtools)
 ├── bin/
@@ -199,6 +199,7 @@ antigravity-computer-use/
 
 See [CHANGELOG.md](./CHANGELOG.md) for the complete version history.
 
+- **v2.6.0**: Adds multi-AI per-session concurrent control (independent colored cursors with session badges, per-session window glow pool & Z-order/tab isolation, and FIFO write serialization on shared targets via `cua_multi_session_overlay.py`) plus full `cua-driver 0.88+` compatibility (`--legacy-mcp --idle-hide-ms 1500` auto-probing, unified `set_agent_cursor`, `browser_cdp`/`hover` support, and cursor-free `--no-overlay` window previews).
 - **v2.5.1**: Fixed right-panel target clicks (and batch selections) falling back to plain `@[Chrome: ...]` text on Antigravity `2.42.0` by inserting native `contextScopeItemMention` (`dynamicContext`) pills directly via Lexical's `application/x-lexical-editor` paste path.
 - **v2.5.0** Adds mixed tab and window selection, opt-in thumbnails, favorites, aliases and multi-term search.
 - **v2.4.0**: Adds `@tab:` and `@win:` filters, separates plugin and driver updates (`-Mode plugin | driver | all`), and improves tab matching, panel recovery, and coexistence with other plugins. Includes a new icon and 16:9 README hero banner.

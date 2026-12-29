@@ -175,7 +175,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\co
 
 ```text
 antigravity-computer-use/
-├── plugin.json                         # Antigravity 外掛清單與版本 (v2.5.1)
+├── plugin.json                         # Antigravity 外掛清單與版本 (v2.6.0)
 ├── assets/                             # 外掛圖示與 README 封面
 ├── mcp_config.json                     # cua-driver 與 chrome-devtools 雙通道視覺代理設定
 ├── bin/
@@ -211,6 +211,7 @@ antigravity-computer-use/
 
 完整歷次變更請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
+- **v2.6.0**：新增多 AI 工作階段並行操控架構（`cua_multi_session_overlay.py`：獨立彩色游標與名稱標籤、per-session 光暈池與 Z-Order／分頁隔離、同視窗／同分頁寫入自動 FIFO 排隊），並全面適配 `cua-driver 0.88+`（自動探測 `--legacy-mcp --idle-hide-ms 1500`、統一 `set_agent_cursor`、`browser_cdp`／`hover` 與無游標 `--no-overlay` 桌面預覽）。
 - **v2.5.1**：修正從右側面板點擊目標（含批次多選）時，因 Antigravity `2.42.0` 找不到舊閉包符號而退回 `@[Chrome: ...]` 純文字的問題；現改用 Lexical 內建 `application/x-lexical-editor` 貼上機制直接插入原生 `contextScopeItemMention`（`dynamicContext`）膠囊。
 - **v2.5.0** 新增跨分頁與視窗多選、選用式縮圖預覽、我的最愛、別名與多關鍵字搜尋。
 - **v2.4.0**：新增 `@tab:`、`@win:` 篩選入口，可分開更新外掛與驅動（`-Mode plugin | driver | all`），並改善分頁辨識、面板重試及與其他外掛的相容性。同步換上新版外掛圖示和 16:9 README 寬版封面。

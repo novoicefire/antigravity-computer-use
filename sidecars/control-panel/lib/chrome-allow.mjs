@@ -423,6 +423,18 @@ export async function runRemoteDebuggingApproval({
     return binary ? createCuaDriverCaller({ binary }) : null;
   })();
   const driverInvoke = !callTool ? invoke : null;
+  const hideAllowCursor = () => {
+    if (!driverInvoke) return;
+    // cua-driver 0.88+ 改以 set_agent_cursor 統一控制顯示與標籤；舊版自動回退至 set_agent_cursor_enabled。
+    void driverInvoke('set_agent_cursor', {
+      session: SESSION,
+      enabled: false,
+      badge: { show_session_label: false },
+    }).catch(() => driverInvoke('set_agent_cursor_enabled', {
+      session: SESSION,
+      enabled: false,
+    }).catch(() => {}));
+  };
   let cursorConfigured = false;
   const native = clickNative !== undefined
     ? clickNative
@@ -481,11 +493,7 @@ export async function runRemoteDebuggingApproval({
           try { pin?.watch?.(win.window_id); } catch {}
           if (driverInvoke && !cursorConfigured) {
             cursorConfigured = true;
-            void driverInvoke('set_agent_cursor_motion', {
-              session: SESSION,
-              dwell_after_click_ms: 80,
-              idle_hide_ms: 350,
-            }).catch(() => {});
+            hideAllowCursor();
           }
           const state = await invoke('get_window_state', {
             pid: win.pid,
@@ -509,12 +517,7 @@ export async function runRemoteDebuggingApproval({
             delivery_mode: 'background',
             session: SESSION,
           });
-          if (driverInvoke) {
-            void driverInvoke('set_agent_cursor_enabled', {
-              session: SESSION,
-              enabled: false,
-            }).catch(() => {});
-          }
+          hideAllowCursor();
           clickedWindows.add(win.window_id);
           clicks += 1;
           clickedThisPass = true;
@@ -536,10 +539,7 @@ export async function runRemoteDebuggingApproval({
   }
   } finally {
     if (driverInvoke && clicks > 0) {
-      void driverInvoke('set_agent_cursor_enabled', {
-        session: SESSION,
-        enabled: false,
-      }).catch(() => {});
+      hideAllowCursor();
     }
     try {
       if (clicks > 0 && typeof pin?.settle === 'function') {

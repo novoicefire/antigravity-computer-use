@@ -3,6 +3,40 @@
 
 All notable changes to **antigravity-computer-use** will be documented in this file.
 
+## [2.6.0] - 2026-12-29
+
+### 新增
+
+- **多 AI 工作階段（Per-Session）並行操控架構**（`bin/cua_multi_session_overlay.py`）：
+  - 以單一 60 FPS Win32 UI 執行緒管理最多 8 組獨立的 `SessionOverlaySlot` 光暈池（閒置 60 秒自動回收，攔截 `end_session` 立即釋放 GDI/HWND 與鎖）。
+  - 依 `Cua.AgentCursorOverlay.<session>` 與 `Cua.ProxyCursorOverlay.<session>` 視窗標題精準隔離各 session 的 Z-Order 鎖定與分頁防漏守衛，不同視窗與同 Chrome 內不同分頁互不搶框、互不誤藏；明確排除 `agy-chrome-allow`。
+  - 同一視窗發生重疊時由最後活躍的 session 持有光暈與 Win11 DWM 邊框避免閃爍；同步加入 `TargetConcurrencyGate`，對同一桌面視窗（`hwnd`）或同一 Chrome 分頁（`tab_id`）的寫入工具自動 FIFO 排隊（預設 10 秒逾時推進），不同視窗與不同分頁保持 100% 並行。
+  - 游標名稱標籤策略：多 AI 命名工作階段（如 `agy-a`、`agy-b`）自動顯示工作階段標籤方便辨識，預設單 AI `agy-cursor` 維持簡潔無標籤。
+  - 升級 `ProxyVirtualCursorOverlay` 支援每 session 獨立代理游標視窗，並更新 `rules/AGENTS.md` 多代理規範。
+
+### 適配與修正（cua-driver 0.88+）
+
+- **自動適配 `cua-driver 0.88.0+` 啟動參數**：`cua_window_glow_proxy.py` 啟動時自動探測 `cua-driver mcp --help`，於支援時補上 `--legacy-mcp`（保留完整 37 工具與多 session 支援，避免退回單一 session 的 3 工具精簡外觀）與 `--idle-hide-ms 1500`，同時維持舊版 `cua-driver` 完全向下相容。
+- **統一游標控制工具 `set_agent_cursor`**：代理層與 `chrome-allow.mjs` 全面支援新版 `set_agent_cursor({ session, enabled, badge })`，並於舊版驅動程式自動回退至 `set_agent_cursor_enabled` / `motion` / `badge`。
+- **支援新版瀏覽器與滑鼠工具**：將 `browser_cdp`、`hover`、`get_desktop_state`、`start_session`、`end_session` 納入 session 追蹤與併發閘道；更新 `rules/AGENTS.md` 以對應新版 `browser_cdp`、`click(count/button)` 與 `press_key(modifiers)`。
+- **修復 Windows 桌面預覽縮圖（`target-actions.mjs`）**：於 `cua-driver 0.88+` 自動加上 `--legacy-mcp --no-overlay`，修復預覽擷取因找不到 `get_window_state` 失敗的問題並避免預覽時閃出虛擬游標。
+
+### Added
+
+- **Multi-AI per-session concurrent control architecture** (`bin/cua_multi_session_overlay.py`):
+  - Single 60 FPS Win32 UI thread managing up to 8 independent `SessionOverlaySlot` glow borders with 60 s idle eviction and immediate `end_session` cleanup.
+  - Strict cursor isolation by window title (`Cua.AgentCursorOverlay.<session>` / `Cua.ProxyCursorOverlay.<session>`) so Z-order pinning and tab-aware hiding never interfere across sessions or touch `agy-chrome-allow`.
+  - DWM/glow border ownership arbitration when multiple sessions target the same HWND, paired with `TargetConcurrencyGate` for non-blocking FIFO write serialization on the same HWND or `tab_id` (10 s timeout recovery) while keeping different windows and different Chrome tabs 100% parallel.
+  - Automatic session label badge for named multi-AI sessions (`agy-a`, `agy-b`, etc.) while keeping the default `agy-cursor` clean without a label.
+  - Upgraded `ProxyVirtualCursorOverlay` to per-session windows and documented multi-agent session conventions in `rules/AGENTS.md`.
+
+### Compatibility & Fixes (`cua-driver 0.88+`)
+
+- **Automatic `cua-driver 0.88.0+` MCP flag probing**: `cua_window_glow_proxy.py` inspects `cua-driver mcp --help` at startup and automatically adds `--legacy-mcp` (preserving the full 37-tool multi-session registry) and `--idle-hide-ms 1500` when supported, remaining backward-compatible with older releases.
+- **Unified `set_agent_cursor` support**: Updated `cua_window_glow_proxy.py` and `chrome-allow.mjs` to use `set_agent_cursor({ session, enabled, badge })` with automatic fallback to legacy `set_agent_cursor_enabled` / `motion` / `badge`.
+- **New `0.88+` tools**: Added `browser_cdp`, `hover`, `get_desktop_state`, `start_session`, and `end_session` to session tracking and concurrency gating, and refreshed `rules/AGENTS.md` tool guidance.
+- **Windows preview capture fix (`target-actions.mjs`)**: Automatically passes `--legacy-mcp --no-overlay` on `cua-driver 0.88+` so hover thumbnails work reliably without flashing a cursor overlay.
+
 ## [2.5.1] - 2026-12-20
 
 ### 修正

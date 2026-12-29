@@ -1,7 +1,25 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { findCuaDriverBinary } from './doctor.mjs';
 import { listLiveTargets, materializeBatch, readChromeCdpEndpoint } from './targets.mjs';
+
+const mcpArgsCache = new Map();
+export function resolvePreviewMcpArgs(binary) {
+  if (mcpArgsCache.has(binary)) return mcpArgsCache.get(binary);
+  const args = ['mcp'];
+  try {
+    const out = execFileSync(binary, ['mcp', '--help'], {
+      encoding: 'utf8',
+      timeout: 2000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (out.includes('--legacy-mcp')) args.push('--legacy-mcp');
+    if (out.includes('--no-overlay')) args.push('--no-overlay');
+  } catch {}
+  mcpArgsCache.set(binary, args);
+  return args;
+}
 
 // The CLI's JSON output drops image blocks. Read the MCP response directly so no
 // screenshot file or desktop-wide fallback is needed.
@@ -9,7 +27,7 @@ export function captureWindow(row, env) {
   const binary = findCuaDriverBinary({env});
   if (!binary || row.minimized || !row.pid || !row.hwnd) throw new Error('preview-unavailable');
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, ['mcp'], {windowsHide:true, stdio:['pipe','pipe','ignore']});
+    const child = spawn(binary, resolvePreviewMcpArgs(binary), {windowsHide:true, stdio:['pipe','pipe','ignore']});
     const lines = createInterface({input:child.stdout});
     const timeout = setTimeout(() => finish(), 6000);
     let done = false;

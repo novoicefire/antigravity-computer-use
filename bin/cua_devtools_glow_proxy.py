@@ -202,7 +202,9 @@ class ChromeDevToolsGlowProxy:
         )
         if tool_name in POINTER_OR_INPUT_TOOLS:
             rgb = resolve_cua_cursor_color(self.session_name)
-            self.cursor_overlay.pulse_at_viewport(hwnd, rgb, expected_tab_title=tab_title)
+            self.cursor_overlay.pulse_at_viewport(
+                hwnd, rgb, expected_tab_title=tab_title, session_name=self.session_name
+            )
 
     def _handle_client_line(self, line: bytes) -> None:
         try:
